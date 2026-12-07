@@ -105,7 +105,7 @@ set_input_delay  10  -clock data_clk2 {ADCMISO}
 set_output_delay  10 -clock $clock_12_5MHz { ASMI_interface:ASMI_int_inst|ASMI:ASMI_inst|ASMI_altasmi_parallel_cv82:ASMI_altasmi_parallel_cv82_component|sd2~ALTERA_SDO ASMI_interface:ASMI_int_inst|ASMI:ASMI_inst|ASMI_altasmi_parallel_cv82:ASMI_altasmi_parallel_cv82_component|sd2~ALTERA_SCE ASMI_interface:ASMI_int_inst|ASMI:ASMI_inst|ASMI_altasmi_parallel_cv82:ASMI_altasmi_parallel_cv82_component|sd2~ALTERA_DCLK }
 
 #122.88MHz clock for Tx DAC 
-set_output_delay 0.8 -clock $DACD_clock { DACD[*] }
+set_output_delay 1.0 -clock $DACD_clock { DACD[*] }
 
 # Altera suggestion
 
@@ -175,12 +175,12 @@ set_clock_groups -asynchronous  -group { \
 # Set Maximum Delay
 #************************************************************** 
 ###########
-set_max_delay -from _122MHz -to _122MHz 10
+set_max_delay -from _122MHz -to _122MHz 11
 ###########
 
 set_max_delay -from _122MHz -to PLL_IF_inst|altpll_component|auto_generated|pll1|clk[3] 8
 
-set_max_delay -from LTC2208_122MHz -to LTC2208_122MHz 17
+set_max_delay -from LTC2208_122MHz -to LTC2208_122MHz 16
 
 set_max_delay -from network_inst|rgmii_send_inst|tx_pll_inst|altpll_component|auto_generated|pll1|clk[0] -to tx_clock 19
 set_max_delay -from network_inst|rgmii_send_inst|tx_pll_inst|altpll_component|auto_generated|pll1|clk[0] -to network_inst|rgmii_send_inst|tx_pll_inst|altpll_component|auto_generated|pll1|clk[0] 19

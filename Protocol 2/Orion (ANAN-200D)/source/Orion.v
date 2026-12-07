@@ -408,9 +408,12 @@
 					- changed variable length of Rx_used variable in Orion.v to 12 bits vs 11 bits previously
 					- changed version number to v0.8
 					- removed all max/min delay constraints in Orion.sdc, compiled
-					- retimed & compiled iteratively until timing closed
-					
-					
+					- retimed & compiled iteratively until timing closed					
+		Mar 7		- changed Tx1_IQ_fifo to use option "add MSB to usedw", increased word size to [12:0]write_used 
+					- changed almost_full and almost_empty code for Tx1_IQ_fifo to fix sporadic IQ loss during Tx
+					- changed version number to v0.9
+					- removed all max/min delay constraints in Orion.sdc
+					- retimed/compiled iteratively until timing closed
 					
 */
 
@@ -601,8 +604,8 @@ localparam master_clock = 122880000; 	// DSP  master clock in Hz.
 parameter M_TPD   = 4;
 parameter IF_TPD  = 2;
 
-localparam board_type = 8'h04;		  	// 00 for Metis, 01 for Hermes, 02 for Griffin, 03 for Angelia, and 05 for Orion
-parameter  Orion_version = 8'd8;			// FPGA code version
+localparam board_type = 8'h04;		  	// 00 for Metis, 01 for Hermes, 02 for Griffin, 03 for Angelia, 04 for Orion, and 05 for Orion MkII
+parameter  Orion_version = 8'd9;			// FPGA code version
 parameter  protocol_version = 8'd33;	// openHPSDR protocol version implemented
 
 //--------------------------------------------------------------
@@ -1185,7 +1188,7 @@ audio_I2S audio_I2S_inst (.BCLK(CBCLK), .empty(Audio_empty), .LRCLK(CLRCLK), .da
 wire Tx1_fifo_wrreq;
 wire [47:0]C122_IQ1_data;
 wire [47:0]Tx1_IQ_data;
-wire [11:0]write_used;
+wire [12:0]write_used;
 
 Tx1_IQ_fifo Tx1_IQ_fifo_inst(.wrclk (rx_clock),.rdreq (req1),.rdclk (_122MHz),.wrreq(Tx1_fifo_wrreq), 
 					 .data (Tx1_IQ_data), .q(C122_IQ1_data), .aclr(!run | IF_rst), .wrusedw(write_used));
@@ -1199,8 +1202,8 @@ byte_to_48bits #(1029) IQ_byte_to_48bits_inst
 wire [47:0] IQ_Tx_data = FPGA_PTT ? C122_IQ1_data : 48'b0; 													
 
 // indicate how full or empty the FIFO is 
-wire almost_full 	= (write_used[11:8] == 4'b1111) ? 1'b1 : 1'b0;  // >= 3,840 samples
-wire almost_empty = (write_used[11:9] == 4'b0001) ? 1'b1 : 1'b0;  // <= 511 samples
+wire almost_full 	= (write_used > 13'd3584) ? 1'b1 : 1'b0;  //(write_used[11:8] == 4'b1111) ? 1'b1 : 1'b0;  // >= 3,840 samples
+wire almost_empty = (write_used < 13'd512)  ? 1'b1 : 1'b0;  //(write_used[11:9] == 4'b0001) ? 1'b1 : 1'b0;  // <= 511 samples
 
 
 
