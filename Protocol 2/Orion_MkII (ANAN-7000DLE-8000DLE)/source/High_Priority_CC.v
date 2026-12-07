@@ -96,7 +96,9 @@ module High_Priority_CC
 				output reg  [7:0]User_Outputs,
 				output reg  [7:0]Mercury_Attenuator,				
 				output reg Alex_data_ready,
-				output  HW_reset
+				output  HW_reset,
+				output reg  [7:0]DLE_outputs  // XVTR_enable & IO1 output
+				
 			);
 			
 parameter port = 16'd1027;	
@@ -222,7 +224,7 @@ begin
 								Rx_frequency[5] <= temp_Rx_frequency5;
 								Rx_frequency[6] <= temp_Rx_frequency6;
 								end
-		
+						1400: DLE_outputs				  <=  udp_rx_data; // for ANAN-8000DLE (XVTR_enable & user IO1 output)
 						1401:	Open_Collector 		  <=  udp_rx_data;
 						1402:	User_Outputs 			  <=  udp_rx_data;
 						1403:	Mercury_Attenuator     <=  udp_rx_data;	

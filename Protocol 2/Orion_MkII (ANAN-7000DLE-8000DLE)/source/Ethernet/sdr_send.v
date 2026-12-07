@@ -43,7 +43,7 @@ module sdr_send(
 	input fifo_ready[0:NR-1],
 	input mic_fifo_ready,
 	input CC_data_ready,
-	input [7:0]CC_data[0:56],
+	input [7:0]CC_data[0:55], 			//[7:0]CC_data[0:56],
 	input [31:0] sequence_number,		// sequence number to send when programming and requesting more data.	
    input [15:0]samples_per_frame[0:NR-1],	
 	input [15:0]tx_length[0:NR-1],		// length of the UDP packet, varies with number of sync or mux receivers.
@@ -278,7 +278,7 @@ always @(posedge tx_clock)
 			
 		CC_SEND:
 			begin 
-				udp_tx_length <= 16'd60 + PC_LENGTH;				
+				udp_tx_length <= 16'd56 + PC_LENGTH; //16'd60 + PC_LENGTH;	//60 bytes of CC_data includes 4 bytes of seq number			
 				udp_tx_request <= 1'b1;	
 				port_ID <= 8'd1;								// set from_port to base + 1 i.e. 1025
 				CC_ack <= 1'b1;								// ACK we have seen the request 

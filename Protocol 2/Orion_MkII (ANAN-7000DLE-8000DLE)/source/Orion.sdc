@@ -196,7 +196,7 @@ set_max_delay -from tx_clock -to tx_clock 19
 
 set_min_delay -from virt_PHY_RX_CLOCK -to PHY_RX_CLOCK -4
 
-set_min_delay -from PHY_RX_CLOCK -to PHY_RX_CLOCK -2
+set_min_delay -from PHY_RX_CLOCK -to PHY_RX_CLOCK -3
 
 #**************************************************************
 # Set False Paths
@@ -221,7 +221,7 @@ set_false_path -from [get_clocks {LTC2208_122MHz}] -to [get_clocks {LTC2208_122M
 set_false_path -to [get_ports {CMCLK CBCLK CLRCIN CLRCOUT ATTN_CLK* SSCK ADCCLK SPI_SCK PHY_MDC PHY_TX_CLOCK}]
 
 # don't need fast paths to the LEDs and adhoc outputs so set false paths so Timing will be ignored
-set_false_path -to { Status_LED DEBUG_LED* DITH* FPGA_PTT  NCONFIG  RAND*  USEROUT* FPGA_PLL DAC_ALC DRV_PA_EN CTRL_TRSW }
+set_false_path -to { Status_LED DEBUG_LED* DITH* FPGA_PTT  NCONFIG  RAND*  USEROUT* FPGA_PLL DAC_ALC DRV_PA_EN CTRL_TRSW IO1}
 
 #don't need fast paths from the following inputs
 set_false_path -from  {ANT_TUNE IO4 IO5 IO6 IO8 KEY_DASH KEY_DOT OVERFLOW* PTT MODE2}

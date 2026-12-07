@@ -437,7 +437,47 @@
 					- modified SPI.v to send Alex data word twice when the Alex data word changes
 					- changed FW version number to v0.8
 					- removed all max/min delay constraints from Orion.sdc
-					- retimed/compiled iteratively until timing closed					
+					- retimed/compiled iteratively until timing closed	
+		Mar 19	- changed CTRL_TRSW assignment to be: 
+							assign CTRL_TRSW = FPGA_PTT && XVTR_ENABLE;
+					- corrected line 281 in send_sdr.v to send only 60 bytes total for CC_data
+					- corrected definition of CC_data to 8 bits wide by 56 words deep:
+						wire [7:0]CC_data[0:55]
+					- added User_ADC1 (AIN3) and User_ADC2 (AIN4) to CC_data, available on both Rx and Tx				
+					- assigned user digital inputs to byte 55 of CC_data in CC_encoder.v (via User_IO) as follows:
+							byte 55[0] = IO4 input
+							byte 55[1] = IO5 input
+							byte 55[2] = IO6 input
+							byte 55[3] = IO8 input
+							byte 55[4] = IO2 input
+							byte 55[5] = not assigned
+							byte 55[6] = not assigned
+							byte 55[7] = not assigned
+						which when incorporated and sent out in the High Priority Status packet via sdr_send.v
+						conforms to the new-protocol specification for byte 59 user inputs: 
+							byte 59[0] = IO4 input
+							byte 59[1] = IO5 input
+							byte 59[2] = IO6 input
+							byte 59[3] = IO8 input
+							byte 59[4] = IO2 input
+							byte 59[5] = not assigned
+							byte 59[6] = not assigned
+							byte 59[7] = not assigned
+					- added byte 1400 to the High_Priority_CC packet as follows:
+							byte 1400[0] = XVTR_enable (0 = disabled, 1 = enabled)
+							byte 1400[1] = IO1 output to enable/mute audio (0=audio enabled, 1= mute)
+							byte 1400[2] = not assigned
+							byte 1400[3] = not assigned
+							byte 1400[4] = not assigned
+							byte 1400[5] = not assigned
+							byte 1400[6] = not assigned
+							byte 1400[7] = not assigned
+						for support of the ANAN-8000DLE
+					- changed FW version to v0.9
+					- removed all max/min delay constraints from Orion.sdc
+					- retimed/compiled iteratively until timing closed	
+					
+					
 					
 */
 
@@ -542,7 +582,7 @@ module Orion(
   input  IO2,                    //PTT, used by Apollo 
   input  SW1,							//bootloader mode switch option
   output DRV_PA_EN,
-  output CTRL_TRSW,
+  output CTRL_TRSW,		
   
   //user digital inputs
   input  IO4,                    
@@ -622,14 +662,12 @@ assign SHDN_2 = 1'b0;
 assign NCONFIG = IP_write_done || reset_FPGA;
 
 wire speed = 1'b1; // high for 1000T
-// enable AF Amp
-assign  IO1 = 1'b0;  						// low to enable, high to mute
 
 initial DRV_PA_EN = 1'b0;					// ensure PA bias is OFF initially
 
 assign  DRV_PA_EN = FPGA_PTT; 			// PA bias switching, low turns PA bias ON during Tx
 
-assign  CTRL_TRSW = ~FPGA_PTT;
+assign  CTRL_TRSW = FPGA_PTT && XVTR_ENABLE;
 
 localparam NR = 7; 							// number of receivers to implement
 localparam master_clock = 122880000; 	// DSP  master clock in Hz.
@@ -638,7 +676,7 @@ parameter M_TPD   = 4;
 parameter IF_TPD  = 2;
 
 localparam board_type = 8'h05;		  	// 00 for Metis, 01 for Hermes, 02 for Griffin, 03 for Angelia, and 05 for Orion
-parameter  Orion_version = 8'd8;			// FPGA code version
+parameter  Orion_version = 8'd9;			// FPGA code version
 parameter  protocol_version = 8'd33;	// openHPSDR protocol version implemented
 
 //--------------------------------------------------------------
@@ -1801,6 +1839,8 @@ wire 			 HW_timer_enable;
 wire	Orion_micPTT_disable;
 wire	Orion_tip_ring_select;
 
+wire [7:0]DLE_outputs;
+
 General_CC #(1024) General_CC_inst // parameter is port number  ***** this data is in rx_clock domain *****
 			(
 				// inputs
@@ -1864,9 +1904,17 @@ High_Priority_CC #(1027, NR) High_Priority_CC_inst  // parameter is port number 
 			//	.User_Outputs(),
 			//	.Mercury_Attenuator(),	
 				.Alex_data_ready(Alex_data_ready),
-				.HW_reset(HW_reset2)
+				.HW_reset(HW_reset2),
+				.DLE_outputs(DLE_outputs)
 			);
 
+
+assign XVTR_ENABLE = DLE_outputs[0];
+
+// enable AF Amp
+assign IO1 = DLE_outputs[1];				// low to enable, high to mute
+
+			
 // if break_in is selected then CW_PTT can activate the FPGA_PTT. 
 // if break_in is slected then CW_PTT can generate RF otherwise PC_PTT must be active.	
 // inhibit T/R switching if IO4 TX INHIBIT is active (low)		
@@ -1959,12 +2007,13 @@ cdc_sync #(48) SPI_Alex (.siga(runsafe_Alex_data), .rstb(IF_rst), .clkb(CBCLK), 
 
 wire CC_ack;
 wire CC_data_ready;
-wire [15:0] CC_data[0:56];
+wire [7:0] CC_data[0:55];			//[15:0] CC_data[0:56];
 wire [15:0] Exciter_power = FPGA_PTT ? {4'b0,AIN5} : 16'b0; 
 wire [15:0] FWD_power     = FPGA_PTT ? {4'b0,AIN1} : 16'b0;
 wire [15:0] REV_power     = FPGA_PTT ? {4'b0,AIN2} : 16'b0;
-wire [15:0] user_analog	  = FPGA_PTT ? {4'b0,AIN4} : 16'b0;
- 
+wire [15:0] user_analog1  = {4'b0, AIN3};  //FPGA_PTT ? {4'b0,AIN4} : 16'b0;
+wire [15:0] user_analog2  = {4'b0, AIN4}; 
+
 CC_encoder #(50, NR) CC_encoder_inst (				// 50mS update rate
 					//	inputs
 					.clock(tx_clock),					// tx_clock  125MHz
@@ -1980,9 +2029,9 @@ CC_encoder #(50, NR) CC_encoder_inst (				// 50mS update rate
 					.FWD_power (FWD_power),
 					.REV_power (REV_power),
 					.Supply_volts ({4'b0,AIN6}),  
-					.User_ADC1 (user_analog),
-					.User_ADC2 (16'b0),
-					.User_IO ({3'b0, IO4}),
+					.User_ADC1 (user_analog1),
+					.User_ADC2 (user_analog2),
+					.User_IO ({3'b0, IO2, IO8, IO6, IO5, IO4}),
 					.empty(almost_empty),
 					.full(almost_full),					
 							
