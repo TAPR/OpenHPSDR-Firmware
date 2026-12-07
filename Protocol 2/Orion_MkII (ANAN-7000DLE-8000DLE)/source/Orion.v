@@ -482,6 +482,17 @@
 					- changed version number to v1.0
 					- retimed/compiled iteratively until timing closed	
 					
+		Mar 23	- changed user digital IO connections as follows:
+						IO5 = TX INHIBIT, pin 16 of J16, 8000DLE rear panel DIG IN 1 (low = Tx inhibited)
+						IO8 = External CW Key, pin 13 of J16, 8000DLE rear panel DIG IN 2
+					- added debounce to IO8 and IO5 inputs
+					- changed iambic.v to set IO8 as ext CW key input
+					- changed PLL_IF/.c3 phase angle to 120 degrees
+					- changed FW version number to v1.1
+					- removed all max/min delay constraints from Orion.sdc
+					- retimed/compiled iteratively until timing closed	
+					
+					
 					
 */
 
@@ -590,9 +601,9 @@ module Orion(
   
   //user digital inputs
   input  IO4,                    
-  input  IO5,
+  input  IO5,							// TX INHIBIT digital input
   input  IO6,
-  input  IO8,
+  input  IO8,							// external CW key digital input
   
   //user outputs
   output USEROUT0,               
@@ -680,7 +691,7 @@ parameter M_TPD   = 4;
 parameter IF_TPD  = 2;
 
 localparam board_type = 8'h05;		  	// 00 for Metis, 01 for Hermes, 02 for Griffin, 03 for Angelia, and 05 for Orion
-parameter  Orion_version = 8'd10;			// FPGA code version
+parameter  Orion_version = 8'd11;			// FPGA code version
 parameter  protocol_version = 8'd33;	// openHPSDR protocol version implemented
 
 //--------------------------------------------------------------
@@ -1342,7 +1353,7 @@ wire keyout;
 // parameter is clock speed in kHz.
 iambic #(48) iambic_inst (.clock(CLRCLK), .cw_speed(keyer_speed),  .iambic(iambic), .keyer_mode(keyer_mode), .weight(keyer_weight), 
                           .letter_space(keyer_spacing), .dot_key(!KEY_DOT | Dot), .dash_key(!KEY_DASH | Dash),
-								  .CWX(CWX), .paddle_swap(key_reverse), .keyer_out(keyout), .IO5(debounce_IO5));
+								  .CWX(CWX), .paddle_swap(key_reverse), .keyer_out(keyout), .IO8(debounce_IO8));
 						  
 //--------------------------------------------------------------------------------------------
 //  	Calculate  Raised Cosine profile for sidetone and CW envelope when internal CW selected 
@@ -1702,7 +1713,7 @@ cpl_cordic # (.IN_WIDTH(17))
 
 always @ (posedge _122MHz)
 begin
- 	   DACD <= IO4 ? (16'd32768 + temp_DACD) : 16'b0; 				// convert to 16-bit offset binary format and assign to DACD
+ 	   DACD <= debounce_IO5 ? (16'd32768 + temp_DACD) : 16'b0; 				// convert to 16-bit offset binary format and assign to DACD
 		//DACD <= {C122_cordic_i_out[22], ~C122_cordic_i_out[21:7]};  // convert top 16-bits to offset binary for TxDAC
 end
 
@@ -1925,7 +1936,7 @@ assign IO1 = DLE_outputs[1];				// low to enable, high to mute
 // if break_in is selected then CW_PTT can activate the FPGA_PTT. 
 // if break_in is slected then CW_PTT can generate RF otherwise PC_PTT must be active.	
 // inhibit T/R switching if IO4 TX INHIBIT is active (low)		
-assign FPGA_PTT = IO4 && ((break_in && CW_PTT) || PC_PTT); // CW_PTT is used when internal CW is selected
+assign FPGA_PTT = debounce_IO5 && ((break_in && CW_PTT) || PC_PTT); // CW_PTT is used when internal CW is selected
 
 // clear TR relay and Open Collectors if run not set 
 wire [47:0]runsafe_Alex_data 		  = run ? Alex_data : {Alex_data[47:26], 1'b0, Alex_data[24:0]};
@@ -2038,7 +2049,7 @@ CC_encoder #(50, NR) CC_encoder_inst (				// 50mS update rate
 					.Supply_volts ({4'b0,AIN6}),  
 					.User_ADC1 (user_analog1),
 					.User_ADC2 (user_analog2),
-					.User_IO ({3'b0, IO2, IO8, IO6, IO5, IO4}),
+					.User_IO ({3'b0, IO2, debounce_IO8, IO6, debounce_IO5, IO4}),
 					.empty(almost_empty),
 					.full(almost_full),					
 							
@@ -2089,8 +2100,8 @@ wire debounce_IO5;
 debounce de_PTT	(.clean_pb(debounce_PTT),  .pb(~Orion_micPTT/*!PTT*/), .clk(CMCLK));
 debounce de_DOT	(.clean_pb(debounce_DOT),  .pb(!KEY_DOT), .clk(CMCLK));
 debounce de_DASH	(.clean_pb(debounce_DASH), .pb(!KEY_DASH), .clk(CMCLK));
-debounce de_IO5	(.clean_pb(debounce_IO5),	.pb(!IO5), 		 .clk(CMCLK));
-
+debounce de_IO5	(.clean_pb(debounce_IO5),	.pb(IO5), 		 .clk(CMCLK));	 // TX INHIBIT in, pin 16 J16
+debounce de_IO8	(.clean_pb(debounce_IO8),  .pb(!IO8), 		 .clk(CMCLK));  // ext CW key in, pin 13 J16
 
 //-------------------------------------------------------
 //    PLLs 
