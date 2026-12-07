@@ -108,7 +108,6 @@ module SPI(
 				output reg Tx_load_strobe
 			);
 
-reg do_reset;
 reg [2:0] spi_state;
 reg [5:0] data_count;
 reg [47:0] previous_Alex_data;
@@ -119,18 +118,14 @@ begin
 case (spi_state)
 3'd0:	begin
 		if (reset | ( enable & (Alex_data != previous_Alex_data))) begin
-			do_reset <= (reset) ? 1'b1 : 1'b0;	// remember reset throughout all 47 bits
-			previous_Alex_data <= Alex_data; // save current data right away, it could change
+			previous_Alex_data <= reset ? 48'd0 : Alex_data; // save current data right away, it could change
 			data_count <= 6'd47;				// set starting bit count to 47
 			spi_state <= 3'd1;
 		end
 		else spi_state <= 3'd0;					// wait for Alex data to change
 	end		
 3'd1:	begin
-		if (do_reset)
-			SPI_data <= 1'b0;
-		else
-			SPI_data <= previous_Alex_data[data_count];	// set up data to send
+		SPI_data <= previous_Alex_data[data_count];	// set up data to send
 		spi_state <= 3'd2;
 	end
 3'd2:	begin
