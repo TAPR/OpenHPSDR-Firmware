@@ -198,17 +198,17 @@ set_clock_groups -asynchronous  -group { \
 # Set Maximum Delay
 #************************************************************** 
 
-set_max_delay -from _122MHz -to _122MHz 11
-set_max_delay -from _122MHz -to PLL_IF_inst|altpll_component|auto_generated|pll1|clk[3] 9
+set_max_delay -from _122MHz -to _122MHz 12
+set_max_delay -from _122MHz -to PLL_IF_inst|altpll_component|auto_generated|pll1|clk[3] 15
 
 set_max_delay -from LTC2208_122MHz -to LTC2208_122MHz 18
 
 set_max_delay -from network_inst|rgmii_send_inst|tx_pll_inst|altpll_component|auto_generated|pll1|clk[0] -to network_inst|rgmii_send_inst|tx_pll_inst|altpll_component|auto_generated|pll1|clk[0] 22
 set_max_delay -from network_inst|rgmii_send_inst|tx_pll_inst|altpll_component|auto_generated|pll1|clk[0] -to tx_clock 22
 
-set_max_delay -from PHY_RX_CLOCK -to PHY_RX_CLOCK 10
+set_max_delay -from PHY_RX_CLOCK -to PHY_RX_CLOCK 11
 
-set_max_delay -from PLL_IF_inst|altpll_component|auto_generated|pll1|clk[3] -to PLL_IF_inst|altpll_component|auto_generated|pll1|clk[3] 10
+set_max_delay -from PLL_IF_inst|altpll_component|auto_generated|pll1|clk[3] -to PLL_IF_inst|altpll_component|auto_generated|pll1|clk[3] 11
 
 set_max_delay -from tx_clock -to tx_clock 22
 
@@ -220,6 +220,8 @@ set_max_delay -from tx_clock -to network_inst|rgmii_send_inst|tx_pll_inst|altpll
 #**************************************************************
 
 set_min_delay -from virt_PHY_RX_CLOCK -to PHY_RX_CLOCK -4
+
+set_min_delay -from PHY_RX_CLOCK -to PHY_RX_CLOCK -4
 
 set_min_delay -from PLL_IF_inst|altpll_component|auto_generated|pll1|clk[2] -to PLL_IF_inst|altpll_component|auto_generated|pll1|clk[1] -1
 

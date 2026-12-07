@@ -93,6 +93,7 @@ module SPI(
 reg [3:0] spi_state;
 reg [4:0] data_count;
 reg [31:0] previous_Alex_data; 
+reg loop_count;					// used to send the Alex data word twice when the data word changes
  
 always @ (posedge spi_clock)
 begin
@@ -136,8 +137,14 @@ case (spi_state)
 	end
 6:	begin
 	Rx_load_strobe <= 1'b0;				// reset Rx strobe
-	previous_Alex_data <= Alex_data; // save current data 
-	spi_state <= 0;						// reset for next run
+	loop_count <= loop_count + 1'b1; // loop_count increments each time the SPI data word is sent after a word change is detected
+	if (loop_count == 1'b1) begin			
+				spi_state <= 1;			// send data word twice
+		end
+		else begin
+			previous_Alex_data <= Alex_data; // save current data
+			spi_state <= 0;						// reset for next run
+		end
 	end
 	
 endcase

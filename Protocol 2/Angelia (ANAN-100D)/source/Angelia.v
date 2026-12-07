@@ -436,7 +436,23 @@
 					- changed Angelia.sdc to specify DACD_clock for DACD[*] path constraints
 					- removed all max/min delay constraints in Angelia.sdc
 					- retimed/recompiled iteratively until timing closed
+	   Mar 17   - added a one-spi-clock delay to SPI.v code when the Alex_SPI_Tx data word changes
+						to allow the data word to become stable before sending it to the bus
+					- changed PLL_IF/.c3 phase shift to 15.0 degrees
+					- changed FW version to v11.4
+					- removed all max/min delay constraints from Orion.sdc
+					- retimed/compiled iteratively until timing closed
 					
+					- - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - 
+		Mar 18	- ported design to Quartus Prime Lite v16.1
+					- updated all megafunctions to v16.1 megafunctions
+					- removed one-spi-clock delay code in SPI.v
+					- modified SPI.v to send the Alex data word twice each time the data word changes
+					- changed FW version to 11.5
+					- removed all max/min delay constraints from Orion.sdc
+					- retimed/compiled iteratively until timing closed
+					
+
 */
 
 module Angelia(
@@ -619,7 +635,7 @@ parameter M_TPD   = 4;
 parameter IF_TPD  = 2;
 
 localparam board_type = 8'h03;		  	// 00 for Metis, 01 for Hermes, 02 for Griffin, 03 for Angelia, and 05 for Orion
-parameter  Angelia_version = 8'd113;	// FPGA code version
+parameter  Angelia_version = 8'd115;	// FPGA code version
 parameter  protocol_version = 8'd33;	// openHPSDR protocol version implemented
 
 //--------------------------------------------------------------
