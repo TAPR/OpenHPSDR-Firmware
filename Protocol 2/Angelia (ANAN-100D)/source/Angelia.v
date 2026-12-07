@@ -452,6 +452,20 @@
 					- removed all max/min delay constraints from Orion.sdc
 					- retimed/compiled iteratively until timing closed
 					
+		Apr 23	- implemented peak detection for AIN1 and AIN2:
+								-created userADC_clk, 30.72MHz clock for Angelia_ADC.v which provides a 7.68MHz clock to 
+									the ADC78H90 chip, increasing its previous sampling rate x10
+								-replaced Angelia_ADC.v with version from Orion_MkII_v1.6 firmware
+								-replaced CC_encoder.v with version from Orion_MkII_NP_v1.2 firmware
+								- replaced Ethernet/sdr_send.v with version from Orion_MkII_NP_v1.2
+								-added pk_detect_reset and pk_detect_ack to Angelia.v
+								-added user_analog1 and user_analog2 (deleted user_analog) to Orion.v
+					- added debounce_PTT to FPGA_PTT to fix bug with external PTT IN via pin13 on ANAN-100D accessory jack
+					- added userADC_clk as a 30.72MHz generated clock to Angelia.sdc
+					- changed PHY Rx clock skew settings values[6] = 16'h70FF (from 16'hF0FF)
+					- changed FW version number to v11.6
+					- removed all max/min delay constraints from Orion.sdc
+					- retimed/compiled iteratively until timing closed
 
 */
 
@@ -635,7 +649,7 @@ parameter M_TPD   = 4;
 parameter IF_TPD  = 2;
 
 localparam board_type = 8'h03;		  	// 00 for Metis, 01 for Hermes, 02 for Griffin, 03 for Angelia, and 05 for Orion
-parameter  Angelia_version = 8'd115;	// FPGA code version
+parameter  Angelia_version = 8'd116;	// FPGA code version
 parameter  protocol_version = 8'd33;	// openHPSDR protocol version implemented
 
 //--------------------------------------------------------------
@@ -1573,6 +1587,32 @@ assign select_input_RX[3] = C122_RxADC[3] == 8'd2 ? temp_DACD : (C122_RxADC[3] =
 //---------------------------------------------------------
 //    ADC SPI interface 
 //---------------------------------------------------------
+// generate a 30.72 MHz clock for the Angelia_ADC module, results in a 7.68 MHz clock for the ADC78H90 chip
+
+wire userADC_clk;
+reg [1:0] clk_state;
+
+always @ (posedge _122MHz)
+begin									// 30.72 MHz output clock on userADC_clk
+	case (clk_state)
+	0: begin
+			userADC_clk <= 1'b1;
+			clk_state <= 2'd1;
+		end
+	1: begin
+			clk_state <= 2'd2;
+		end
+	2: begin
+			userADC_clk <= 1'b0;
+			clk_state <= 2'd3;
+	   end
+	3: begin
+			clk_state <= 2'd0;
+		end
+	endcase
+	
+end
+
 
 wire [11:0] AIN1;  // FWD_power
 wire [11:0] AIN2;  // REV_power
@@ -1580,9 +1620,12 @@ wire [11:0] AIN3;  // User 1
 wire [11:0] AIN4;  // User 2
 wire [11:0] AIN5;  // holds 12 bit ADC value of Forward Voltage detector.
 wire [11:0] AIN6;  // holds 12 bit ADC of 13.8v measurement 
+wire pk_detect_reset;
+wire pk_detect_ack;
 
-Angelia_ADC ADC_SPI(.clock(CBCLK), .SCLK(ADCCLK), .nCS(nADCCS), .MISO(ADCMISO), .MOSI(ADCMOSI),
-				   .AIN1(AIN1), .AIN2(AIN2), .AIN3(AIN3), .AIN4(AIN4), .AIN5(AIN5), .AIN6(AIN6));	
+Angelia_ADC ADC_SPI(.clock(userADC_clk/*CBCLK*/), .SCLK(ADCCLK), .nCS(nADCCS), .MISO(ADCMISO), .MOSI(ADCMOSI),
+				   .AIN1(AIN1), .AIN2(AIN2), .AIN3(AIN3), .AIN4(AIN4), .AIN5(AIN5), .AIN6(AIN6), .pk_detect_reset(pk_detect_reset), .pk_detect_ack(pk_detect_ack));	
+				   
 				   
 
 wire Alex_SPI_SDO;
@@ -1838,7 +1881,7 @@ High_Priority_CC #(1027, NR) High_Priority_CC_inst  // parameter is port number 
 // if break_in is selected then CW_PTT can activate the FPGA_PTT. 
 // if break_in is slected then CW_PTT can generate RF otherwise PC_PTT must be active.	
 // inhibit T/R switching if IO4 TX INHIBIT is active (low)		
-assign FPGA_PTT = IO4 && ((break_in && CW_PTT) || PC_PTT/* || debounce_PTT*/); // CW_PTT is used when internal CW is selected
+assign FPGA_PTT = IO4 && ((break_in && CW_PTT) || PC_PTT || debounce_PTT); // CW_PTT is used when internal CW is selected
 
 // clear TR relay and Open Collectors if run not set 
 wire [31:0]runsafe_Alex_data 		  = run ? Alex_data : {Alex_data[31:26], 1'b0, Alex_data[24:0]};
@@ -1924,11 +1967,12 @@ cdc_sync #(32) SPI_Alex (.siga(runsafe_Alex_data), .rstb(IF_rst), .clkb(CBCLK), 
 
 wire CC_ack;
 wire CC_data_ready;
-wire [15:0] CC_data[0:56];
+wire [7:0] CC_data[0:55];
 wire [15:0] Exciter_power = FPGA_PTT ? {4'b0,AIN5} : 16'b0; 
 wire [15:0] FWD_power     = FPGA_PTT ? {4'b0,AIN1} : 16'b0;
 wire [15:0] REV_power     = FPGA_PTT ? {4'b0,AIN2} : 16'b0;
-wire [15:0] user_analog	  = FPGA_PTT ? {4'b0,AIN4} : 16'b0;
+wire [15:0] user_analog1  = {4'b0, AIN3}; 
+wire [15:0] user_analog2  = {4'b0, AIN4}; 
  
 CC_encoder #(50, NR) CC_encoder_inst (				// 50mS update rate
 					//	inputs
@@ -1945,17 +1989,20 @@ CC_encoder #(50, NR) CC_encoder_inst (				// 50mS update rate
 					.FWD_power (FWD_power),
 					.REV_power (REV_power),
 					.Supply_volts ({4'b0,AIN6}),  
-					.User_ADC1 (user_analog),
-					.User_ADC2 (16'b0),
+					.User_ADC1 (user_analog1),
+					.User_ADC2 (user_analog2),
 					.User_IO ({3'b0, IO4}),
 					.empty(almost_empty),
-					.full(almost_full),					
+					.full(almost_full),	
+					.pk_detect_ack,			// from Angelia_ADC
 							
 					//	outputs
 					.CC_data (CC_data),
-					.ready (CC_data_ready)
+					.ready (CC_data_ready),
+					.pk_detect_reset 			// to Angelia_ADC
 				);
 							
+ 
  
  
  
@@ -2016,7 +2063,6 @@ debounce de_IO5	(.clean_pb(debounce_IO5),	.pb(!IO5), 		 .clk(CMCLK));
 //wire osc_80khz;
 //wire locked_10MHz;
 //wire _122_90;
-//wire DACD_clock;
 
 // Use a PLL to divide 10MHz clock to 80kHz
 //C10_PLL PLL2_inst (.inclk0(OSC_10MHZ), .c0(ref_80khz), .locked(locked_10MHz));

@@ -32,9 +32,9 @@
 
 //  
 
-module Angelia_ADC(clock, SCLK, nCS, MISO, MOSI, AIN1, AIN2, AIN3, AIN4, AIN5, AIN6);
+module Angelia_ADC(clock, SCLK, nCS, MISO, MOSI, AIN1, AIN2, AIN3, AIN4, AIN5, AIN6, pk_detect_reset, pk_detect_ack);
 
-input  wire       clock;
+input  wire       clock;	// now at 30.72 MHz, ADC bus at 7.68 MHz (x10 previous rate)
 output reg        SCLK;
 output reg        nCS;
 input  wire       MISO;
@@ -46,6 +46,9 @@ output reg [11:0] AIN4; //
 output reg [11:0] AIN5; // holds VFWD volts
 output reg [11:0] AIN6; // holds 13.8v supply voltage
 
+output reg  pk_detect_ack;		// to Orion_Tx_fifo_ctl.v
+input  reg  pk_detect_reset;	// from Orion_Tx_fifo_ctl.v
+
 reg  [15:0] ADC_address;
 reg   [2:0] ADC_state;
 reg   [3:0] bit_cnt;
@@ -54,7 +57,12 @@ reg  [11:0] temp_2;
 reg  [11:0] temp_3;
 reg  [11:0] temp_4;
 reg  [11:0] temp_5;
-reg  [11:0] temp_6; 
+reg  [11:0] temp_6;
+
+reg [11:0] peak_AIN1;
+reg [11:0] peak_AIN2;
+reg [11:0] prev_AIN1;
+reg [11:0] prev_AIN2; 
 
 // NOTE: this code generates the SCLK clock for the ADC
 always @ (posedge clock)
@@ -108,17 +116,37 @@ end
 always @ (posedge clock)
 begin
   if (ADC_state == 0) begin 		// latch data when not shifting
-	AIN1 <= temp_1;
-	AIN2 <= temp_2;
+  
+  	// peak detect for AIN1 and AIN2
+	if (pk_detect_reset == 1'b1) begin
+		peak_AIN1 <= temp_1;			// begin new interval for detecting peaks
+		peak_AIN2 <= temp_2;
+		pk_detect_ack <= 1'b1;		// send acknowledgement of receipt of reset signal
+	end
+	else begin
+		pk_detect_ack <= 1'b0;		// clear ack after Orion_Tx_fifo_ctl.v releases reset
+	end
+
+	if (temp_1 > peak_AIN1) begin  // peak AIN1 detect
+		peak_AIN1 <= temp_1;
+	end
+	if (temp_2 > peak_AIN2) begin  // peak AIN2 detect
+		peak_AIN2 <= temp_2;
+	end
+	// end of peak detect section
+
+	AIN1 <= peak_AIN1;
+	AIN2 <= peak_AIN2;	
 	AIN3 <= temp_3;
 	AIN4 <= temp_4;
 	AIN5 <= temp_5;
-	AIN6 <= temp_6;	
+	AIN6 <= temp_6;
+
   end 		    
 // NOTE: data is from previous address sent! 
   if (SCLK && (bit_cnt <= 11)) begin 	// start capturing data at bit counter = 11
 	case (ADC_address[13:11])
-		0: 	   	temp_6[bit_cnt] <= MISO;   	// capture incoming data
+		0: 	temp_6[bit_cnt] <= MISO;   	// capture incoming data
 		1:		temp_1[bit_cnt] <= MISO;
 		2:		temp_2[bit_cnt] <= MISO;
 		3:		temp_3[bit_cnt] <= MISO;

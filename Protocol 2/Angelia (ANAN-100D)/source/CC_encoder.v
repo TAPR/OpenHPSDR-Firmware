@@ -75,9 +75,14 @@ module CC_encoder (
 							input [15:0]User_ADC2,
 							input [3:0] User_IO,
 							input empty,
-							input full,							
-						   output reg [7:0] CC_data[0:56],
-							output reg ready
+							input full,
+							input pk_detect_ack,		// from Orion_ADC
+						
+						   //output reg [7:0] CC_data[0:56],
+							output reg [7:0] CC_data[0:55],
+							output reg ready,
+							output reg pk_detect_reset // to Orion_ADC 
+							
 							);
 							
 parameter update_rate = 200; 					// number of mS between updates if no change in data	
@@ -124,7 +129,9 @@ begin
 	{memory[45],  temp[45]}  <= {temp[45],  Supply_volts[15:8]}; 								
 	{memory[46],  temp[46]}  <= {temp[46],  Supply_volts[7:0]}; 
 	
-	// RAM 47 - 52 not presently used - intialised to zero
+	// RAM 47 - 50 not presently used - intialised to zero
+	{memory[51],  temp[51]}  <= {temp[51], User_ADC2[15:8]};
+	{memory[52],  temp[52]}  <= {temp[52], User_ADC2[7:0]};
 	{memory[53],  temp[53]}  <= {temp[53], User_ADC1[15:8]};		// User_ADC1 input 
 	{memory[54],  temp[54]}  <= {temp[54], User_ADC1[7:0]};	
 						
@@ -133,6 +140,7 @@ begin
 end	
 	
 // set ready flag when C&C data changes. Clear flag when ACK received
+
 
 reg [2:0] state = 0;
 reg [5:0] count = 0;
@@ -158,8 +166,9 @@ begin
 				state <= 1;
 			end 				
 			else  	
-				for (count = 0 ; count  < 6'd57 ; count = count + 6'd1)  // update all status 
-					 CC_data[count] <= memory[count];
+				//for (count = 0 ; count  < 6'd57 ; count = count + 6'd1)  // update all status 
+				for (count = 0; count < 6'd56; count = count + 6'd1) // update all status (56 bytes)
+				CC_data[count] <= memory[count];
 		end 
 		
 	1: begin 
@@ -168,8 +177,10 @@ begin
 				counter <= 25'd0;
 				count <= 6'b0;
 				ready <= 1'b0;
+				pk_detect_reset <= 1'b1;		// signal Orion_ADC to begin new pk detect interval
 				state <= 0;
 			end
+			if (pk_detect_ack) pk_detect_reset <= 1'b0;  // clear pk detect reset once Orion_ADC receives interval reset signal
 		end 
 
 default: state <= 0;
