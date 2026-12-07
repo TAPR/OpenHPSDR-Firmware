@@ -120,12 +120,10 @@ reg [9:0] state = 0;
 reg [7:0] port_index = 8'd0;
 reg send_response = 0;
 //reg [$clog2(NR):0]i,j,k;
-integer i,j;
 
 reg [28:0] stuck_cnt = 29'd0;
 wire [7:0] number_Rx = NR;
 wire [31:0] clock_frequency = master_clock;
-
 
 always @(posedge tx_clock) 
   begin
@@ -198,11 +196,11 @@ always @(posedge tx_clock)
 					
 					
 				else  if (!run) begin 						// not running so reset all sequence numbers.
-					for (i = 0 ; i < NR; i++)
-					begin 
-						Rx_sequence_number[i] <= -32'd1;
-					end
-					
+						// N1GP Fix with gen?
+						Rx_sequence_number[0] <= 32'd0;
+						Rx_sequence_number[1] <= 32'd0;
+						Rx_sequence_number[2] <= 32'd0;
+						Rx_sequence_number[3] <= 32'd0;
    					mic_seq_number <= 32'd0;
 						CC_seq_number <= 32'd0;
 						spec_seq_number <= 32'd0;

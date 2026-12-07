@@ -76,6 +76,7 @@ begin
 		end
 // wait until the fifo is empty & converter is in correct state. 		
 	1: begin 
+`ifdef DONTDO
 			if (counter == 16'd0) begin // leave fifo_clear active for long enough for other modules to see it. 
 				fifo_clear1 <= 0;
 				if (convert_state /* && fifo_empty */) begin 			// wait until 48 to 8 converter is in correct state. 
@@ -86,6 +87,13 @@ begin
 			end
 			
 			else counter <= counter - 16'd1;
+`endif
+				fifo_clear1 <= 0;
+				if (convert_state /* && fifo_empty */) begin 			// wait until 48 to 8 converter is in correct state. 
+						fifo_write_enable <= 1; 
+						fifo_clear <= 0;
+						state <= 2;
+				end 
 		end 	
 // set previous states and back to sart 
 	2: begin

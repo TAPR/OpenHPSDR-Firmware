@@ -35,7 +35,6 @@ module network (
 	input set_ip,
 	input [31:0] assign_ip,
 	input [7:0] port_ID,
-	input [7:0] oc,
   input run,
 	
 	//output
@@ -70,7 +69,6 @@ module network (
   input  PHY_DV,                
   input  PHY_RX_CLOCK,         
   input  PHY_CLK125,           
-  input  PHY_INT_N,            
   output PHY_RESET_N,
   input rst_n,
   input macbit,
@@ -326,7 +324,6 @@ eeprom eeprom_inst(
 phy_cfg phy_cfg_inst(
   .clock(clock_2_5MHz),  
   .init_request(state == ST_PHY_INIT),  
-  .oc(oc),  
   .allow_1Gbit(MODE2),  
   .speed(phy_speed),
   .duplex(phy_duplex),
@@ -724,7 +721,6 @@ rgmii_send rgmii_send_inst (
   .PHY_TX_EN(PHY_TX_EN),              
   .PHY_TX_CLOCK(PHY_TX_CLOCK),    
   .PHY_CLK125(PHY_CLK125),   
-  .PHY_INT_N(PHY_INT_N),              
   .PHY_RESET_N(PHY_RESET_N),
   .clock_2_5MHz(clock_2_5MHz),
   .clock_12_5MHz(clock_12_5MHz)

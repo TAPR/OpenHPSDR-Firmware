@@ -129,15 +129,11 @@ localparam
 				IDLE = 1'd0,
 				PROCESS = 1'd1;
 			
-reg [31:0] CC_sequence_number;
+//reg [31:0] CC_sequence_number;
 reg [10:0] byte_number;
-integer j;
-reg [9:0] k;
-reg [10:0]l;
 
 reg state;
 
-			
 always @(posedge clock)
 begin
   if (udp_rx_active && to_port == port)				// look for to_port = 1025
@@ -147,51 +143,68 @@ begin
 				Rx_data_ready <= 1'b0;
 			//	HW_reset <= 1'b1;
 				byte_number <= 11'd1;    // since byte 0 is received here 
-				CC_sequence_number <= {CC_sequence_number[31-8:0], udp_rx_data};  //save MSB of sequence number
+				//CC_sequence_number <= {CC_sequence_number[31-8:0], udp_rx_data};  //save MSB of sequence number
 				state <= PROCESS;
 				end 
 			
 		PROCESS:
 			begin
 				case (byte_number) 	//save balance of sequence number
-				  1,2,3: begin
-								CC_sequence_number 		<= {CC_sequence_number[31-8:0], udp_rx_data};
+				 // 1,2,3: begin
+				//				CC_sequence_number 		<= {CC_sequence_number[31-8:0], udp_rx_data};
 							//	HW_reset <= 1'b1;
-							end
+				//			end
 					// 4:	number of ADCs
 					   5: dither 						<= udp_rx_data;
 						6: random			 			<= udp_rx_data;
 						7: EnableRx0_7					<= udp_rx_data; 
 						
-				 endcase
-						
-					for (k = 0, j = 0; j < NR ; k = k + 6, j++)
-					begin 						
-						case (byte_number)
-						 k + 17 : RxADC[j]  				  <= udp_rx_data; 
-						 k + 18 : RxSampleRate[j][15:8] <= udp_rx_data;
-						 k + 19 : RxSampleRate[j][7:0]  <= udp_rx_data;
-						endcase
-					end
 
-					for (l = 0; l < NR ; l++)
-					begin 						
-						case (byte_number)
-					  l + 1363: SyncRx[l]  			<= udp_rx_data; 
-						endcase
-					end
+					 17 : RxADC[0] <= udp_rx_data; 
+					 18 : RxSampleRate[0][15:8] <= udp_rx_data;
+					 19 : RxSampleRate[0][7:0]  <= udp_rx_data;
+
+					 23 : RxADC[1] <= udp_rx_data; 
+					 24 : RxSampleRate[1][15:8] <= udp_rx_data;
+					 25 : RxSampleRate[1][7:0]  <= udp_rx_data;
+
+					 29 : RxADC[2] <= udp_rx_data; 
+					 30 : RxSampleRate[2][15:8] <= udp_rx_data;
+					 31 : RxSampleRate[2][7:0]  <= udp_rx_data;
+
+					 35 : RxADC[3] <= udp_rx_data; 
+					 36 : RxSampleRate[3][15:8] <= udp_rx_data;
+					 37 : RxSampleRate[3][7:0]  <= udp_rx_data;
+
+					 41 : RxADC[4] <= udp_rx_data; 
+					 42 : RxSampleRate[4][15:8] <= udp_rx_data;
+					 43 : RxSampleRate[4][7:0]  <= udp_rx_data;
+
+					 47 : RxADC[5] <= udp_rx_data; 
+					 48 : RxSampleRate[5][15:8] <= udp_rx_data;
+					 49 : RxSampleRate[5][7:0]  <= udp_rx_data;
+
+					 53 : RxADC[6] <= udp_rx_data; 
+					 54 : RxSampleRate[6][15:8] <= udp_rx_data;
+					 55 : RxSampleRate[6][7:0]  <= udp_rx_data;
+
+					 1363 : SyncRx[0] <= udp_rx_data; 
+					 1364 : SyncRx[1] <= udp_rx_data; 
+					 1365 : SyncRx[2] <= udp_rx_data; 
+					 1366 : SyncRx[3] <= udp_rx_data; 
+					 1367 : SyncRx[4] <= udp_rx_data; 
+					 1368 : SyncRx[5] <= udp_rx_data; 
+					 1369 : SyncRx[6] <= udp_rx_data; 
+
 	
-
-				case (byte_number)
-					 1441: Rx_data_ready <= 1'b1;
-					 1443: begin 
-								Mux							<= udp_rx_data;
-								Rx_data_ready <= 1'b0;
-							//	HW_reset <= 1'b0;
-							 end
-
+					1441: Rx_data_ready <= 1'b1;
+					1443: begin 
+						Mux		<= udp_rx_data;
+						Rx_data_ready	<= 1'b0;
+						//HW_reset	<= 1'b0;
+					end
 									  
-			   default: if (byte_number > 11'd1443) state <= IDLE;  
+				   default: if (byte_number > 11'd1443) state <= IDLE;  
 			   endcase  
 		  
 				byte_number <= byte_number + 11'd1;

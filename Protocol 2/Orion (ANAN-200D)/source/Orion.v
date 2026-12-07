@@ -433,8 +433,18 @@
 
 2018	Apr  4  - (N1GP) Merged changes from Orion_MkII protocol 2
 					- changed FW version number to v1.2
+
 2018	Dec  7  - (N1GP) Removed some conditional logic for setting Phy Rx/Tx timing skews
 					- changed FW version number to v1.3
+
+2018	Dec  23 - (N1GP) Swapped Rx Left & Right audio out to be aligned with P1
+			 - Changed phy_cfg.v rx/tx clock skews from 40/77 to 30/70
+			 - Disabled counter delay for leaving fifo_clear active in Mux_clear.v as it didn't seem to be needed
+			 - Unfolded the for loops in Rx_specific_C&C.v for the 7rx's as a test, seemed to make an improvement
+			   need to revisit, perhaps use a generate there?
+			 - Changed receiver_inst1 to use fifo_clear1 -vs- fifo_clear for reseting it's DSP chain
+			 - Tweaked timings in SDC file to meet timing closure.
+			 - changed FW version number to v1.4
  
 */
 
@@ -626,7 +636,7 @@ parameter M_TPD   = 4;
 parameter IF_TPD  = 2;
 
 localparam board_type = 8'h04;		  	// 00 for Metis, 01 for Hermes, 02 for Griffin, 03 for Angelia, 04 for Orion, and 05 for Orion MkII
-parameter  Orion_version = 8'd13;			// FPGA code version
+parameter  Orion_version = 8'd14;			// FPGA code version
 parameter  protocol_version = 8'd37;	// openHPSDR protocol version implemented
 
 //--------------------------------------------------------------
@@ -654,6 +664,7 @@ wire timer_reset = (HW_reset1 | HW_reset2 | HW_reset3 | HW_reset4);
 
 reg [27:0] sec_count;
 wire HW_timeout;
+`ifdef DONTDO
 always @ (posedge rx_clock)
 begin
 	if (HW_timer_enable) begin
@@ -664,8 +675,8 @@ begin
 	else sec_count <= 28'd0;
 end
 
- assign HW_timeout = (sec_count >= 28'd250_000_000) ? 1'd1 : 1'd0;
-
+ assign HW_timeout = (sec_count >= 28'd250_000_000) ? 1'd1 : 1'd0;   
+`endif
 
 
 //---------------------------------------------------------
@@ -681,10 +692,11 @@ assign CLRCOUT = CLRCLK;
 
 wire 	IF_locked;
 wire C122_cbrise;
+wire DACD_clock;
 
 // Generate CMCLK (12.288MHz), CBCLK(3.072MHz) and CLRCLK (48kHz) from 122.88MHz using PLL
 // NOTE: CBCLK is generated at 180 degress so that LRCLK occurs on negative edge of BCLK 
-PLL_IF PLL_IF_inst (.inclk0(_122MHz), .c0(CMCLK), .c1(CBCLK), .c2(CLRCLK), .c3(DACD_clock), .locked());
+PLL_IF PLL_IF_inst (.inclk0(C122_clk), .c0(CMCLK), .c1(CBCLK), .c2(CLRCLK), .c3(DACD_clock), .locked());
 
 pulsegen pulse  (.sig(CBCLK), .rst(IF_rst), .clk(!CMCLK), .pulse(C122_cbrise));  // pulse on rising edge of BCLK for Rx/Tx frequency calculations
 
@@ -724,7 +736,6 @@ network network_inst (
   .set_ip(set_ip),
   .assign_ip(assign_ip),
   .port_ID(port_ID), 
-  .oc(Open_Collector), 
   
   // outputs
   .clock_12_5MHz(clock_12_5MHz),
@@ -759,7 +770,6 @@ network network_inst (
   .PHY_DV(RX_DV),    					// use PHY_DV to be consistent with Metis            
   .PHY_RX_CLOCK(PHY_RX_CLOCK),         
   .PHY_CLK125(PHY_CLK125),           
-  .PHY_INT_N(PHY_INT_N),            
   .PHY_RESET_N(PHY_RESET_N),
   .PHY_MDIO(PHY_MDIO),             
   .PHY_MDC(PHY_MDC),
@@ -961,7 +971,7 @@ wire 			C122_run;
 
 		Rx_fifo Rx0_fifo_inst(.wrclk (C122_clk),.rdreq (fifo_rdreq[0]),.rdclk (tx_clock),.wrreq (Rx_fifo_wreq[0] && write_enable), 
 							 .data (Rx_fifo_data[0]), .q (Rx_data[0]), .wrfull(Rx_fifo_full[0]), .rdempty(Rx_fifo_empty),
-							 .rdusedw(Rx_used[0]), .aclr (IF_rst | Rx_fifo_clr[0] | !run | fifo_clear ));  											
+							 .rdusedw(Rx_used[0]), .aclr (IF_rst | Rx_fifo_clr[0] | !C122_run | fifo_clear ));  											
 							  
 		Rx_fifo_ctrl0 #(NR) Rx0_fifo_ctrl_inst( .reset(!C122_run || !C122_EnableRx0_7[0] ), .clock(C122_clk), .data_in_I(rx_I[1]), .data_in_Q(rx_Q[1]), // was rx_Q[1]
 							.spd_rdy(strobe[0]), .spd_rdy2(strobe[1]), .fifo_full(Rx_fifo_full[0]), .Rx_fifo_empty(C122_Rx_fifo_empty),  //.Rx_number(d),
@@ -997,8 +1007,8 @@ Mux_clear Mux_clear_inst( .clock(C122_clk), .Mux(C122_SyncRx[0][1]), .phy_ready(
 													
 		assign  fifo_ready[1] = (Rx_used[1] > 12'd1427) ? 1'b1 : 1'b0;  // used to signal that fifo has enough data to send to PC
 
-generate
 genvar d;
+generate
 
 for (d = 2 ; d < NR; d++)
 	begin:p
@@ -1186,7 +1196,7 @@ wire Audio_full;
 wire Audio_empty;
 wire get_samples;
 wire [31:0]audio_data;
-reg Audio_seq_err = 1'b0;
+wire Audio_seq_err;
 reg [12:0]Rx_Audio_Used;
 
 Rx_Audio_fifo Rx_Audio_fifo_inst(.wrclk (rx_clock),.rdreq (get_audio_samples),.rdclk (CBCLK),.wrreq(Rx_Audio_fifo_wrreq), 
@@ -1200,9 +1210,10 @@ byte_to_32bits #(1028) Audio_byte_to_32bits_inst
 // select sidetone when CW key active and sidetone_level is not zero else Rx audio.
 wire [31:0] Rx_audio;
 assign Rx_audio = CW_PTT && (sidetone_level != 0) ? {prof_sidetone, prof_sidetone}  : LR_data;
-													 
-// send receiver audio to TLV320 in I2S format
-audio_I2S audio_I2S_inst (.run(run), .empty(Audio_empty), .BCLK(CBCLK), .rdusedw(Rx_Audio_Used), .LRCLK(CLRCLK), .data_in(Rx_audio), .data_out(CDIN), .get_data(get_audio_samples)); 
+
+// send receiver audio to TLV320 in I2S format, swap L&R
+audio_I2S audio_I2S_inst (.run(run), .empty(Audio_empty), .BCLK(CBCLK), .rdusedw(Rx_Audio_Used), .LRCLK(CLRCLK), .data_in({Rx_audio[15:0], Rx_audio[31:16]}), .data_out(CDIN), .get_data(get_audio_samples)); 
+//audio_I2S audio_I2S_inst (.run(run), .empty(Audio_empty), .BCLK(CBCLK), .rdusedw(Rx_Audio_Used), .LRCLK(CLRCLK), .data_in(Rx_audio), .data_out(CDIN), .get_data(get_audio_samples)); 
 
 
 //----------------------------------------------------
@@ -1396,8 +1407,8 @@ wire      [31:0] C122_phase_word[0:NR-1];
 wire [15:0] select_input_RX[0:NR-1];		// set receiver module input sources
 reg 		 			frequency_change[0:NR-1];  // bit set when frequency of Rx[n] changes
 
+genvar c;
 generate
-  genvar c;
   for (c = 0; c < NR; c++) 
    begin: MDC 
 	
@@ -1448,7 +1459,8 @@ cdc_sync #(32) Rx_freq6
 
 	receiver2 receiver_inst0(   
 	//control
-	.reset(fifo_clear || !C122_run || !C122_EnableRx0_7[0]),
+	//.reset(fifo_clear || !C122_run || !C122_EnableRx0_7[0]),
+	.reset(fifo_clear || !C122_run),
 	.clock(C122_clk),
 	.sample_rate(C122_SampleRate[0]),
 	.frequency(C122_frequency_HZ[0]),     // PC send phase word now
@@ -1462,7 +1474,8 @@ cdc_sync #(32) Rx_freq6
 
 	receiver2 receiver_inst1(   
 	//control
-	.reset(fifo_clear || !C122_run || !C122_EnableRx0_7[0]),  
+	//.reset(fifo_clear || !C122_run || !C122_EnableRx0_7[0]),  
+	.reset(fifo_clear1 || !C122_run),
 	.clock(C122_clk),
 	.sample_rate(C122_SampleRate[1]),
 	.frequency(C122_frequency_HZ[1]),     // PC send phase word now
@@ -2042,7 +2055,6 @@ debounce de_IO5	(.clean_pb(debounce_IO5),	.pb(!IO5), 		 .clk(CMCLK));
 
 */
 
-wire DACD_clock;
 wire ext_locked;
 wire osc_10MHZ; 
 
