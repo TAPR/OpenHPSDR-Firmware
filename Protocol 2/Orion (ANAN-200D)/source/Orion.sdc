@@ -58,13 +58,13 @@ set clock_2_5MHz  network_inst|rgmii_send_inst|tx_pll_inst|altpll_component|auto
 # clock needs to be attached to the pin and a false path set to it
 
 #create genenerated clock for internal PHY Tx data clock.
-create_generated_clock -name tx_clock   -source [get_pins {network_inst|rgmii_send_inst|tx_pll_inst|altpll_component|auto_generated|pll1|inclk[0]}]  [get_pins {network_inst|rgmii_send_inst|tx_pll_inst|altpll_component|auto_generated|pll1|clk[0]}] -add
+create_generated_clock -name tx_clock -source [get_pins {network_inst|rgmii_send_inst|tx_pll_inst|altpll_component|auto_generated|pll1|inclk[0]}]  [get_pins {network_inst|rgmii_send_inst|tx_pll_inst|altpll_component|auto_generated|pll1|clk[0]}] -add
 
 #create generated clock for PLL transmit clock output with 90 phase shift
-create_generated_clock -name PHY_TX_CLOCK -source [get_pins {network_inst|rgmii_send_inst|tx_pll_inst|altpll_component|auto_generated|pll1|inclk[0]}] [get_pins {network_inst|rgmii_send_inst|tx_pll_inst|altpll_component|auto_generated|pll1|clk[1]}] -phase 90 -add
+create_generated_clock -source [get_pins {network_inst|rgmii_send_inst|tx_pll_inst|altpll_component|auto_generated|pll1|inclk[0]}] [get_pins {network_inst|rgmii_send_inst|tx_pll_inst|altpll_component|auto_generated|pll1|clk[1]}] -phase 90
 
 #create generated clock for PHY Tx clock
-#create_generated_clock -name PHY_TX_CLOCK  -source [get_pins {network_inst|rgmii_send_inst|tx_pll_inst|altpll_component|auto_generated|pll1|clk[1]}] [get_ports PHY_TX_CLOCK]
+create_generated_clock -name PHY_TX_CLOCK -source [get_pins {network_inst|rgmii_send_inst|tx_pll_inst|altpll_component|auto_generated|pll1|clk[1]}] [get_ports PHY_TX_CLOCK]
 
 # data_clock = CMCLK/2 used by Attenuator and TLV320 SPI
 create_generated_clock -name data_clk -source $CMCLK -divide 2
@@ -106,7 +106,7 @@ set_input_delay  20  -clock virt_CBCLK  {CDOUT} -add_delay
 set_input_delay  40  -clock $clock_2_5MHz {SO} -add_delay 
 
 #PHY PHY_MDIO Data in +/- 10nS setup and hold
-set_input_delay  10  -clock $clock_2_5MHz -reference_pin [get_ports PHY_MDC] {PHY_MDIO} -add_delay
+set_input_delay  10  -clock $clock_2_5MHz {PHY_MDIO PHY_INT_N} -add_delay
 
 #ADC78H90 Data in +/- 10nS setup and hold
 set_input_delay  10  -clock data_clk2 {ADCMISO} -add_delay
@@ -193,14 +193,12 @@ set_clock_groups -asynchronous  -group { \
 #************************************************************** 
 
 set_max_delay -from _122MHz -to _122MHz 9
-set_max_delay -from _122MHz -to PLL_IF_inst|altpll_component|auto_generated|pll1|clk[3] 5
-set_max_delay -from PLL_IF_inst|altpll_component|auto_generated|pll1|clk[3] -to _122MHz 8
+set_max_delay -from LTC2208_122MHz -to PLL_IF_inst|altpll_component|auto_generated|pll1|clk[3] 5
 set_max_delay -from LTC2208_122MHz -to LTC2208_122MHz 15
-set_max_delay -from network_inst|rgmii_send_inst|tx_pll_inst|altpll_component|auto_generated|pll1|clk[0] -to PHY_TX_CLOCK 9
-set_max_delay -from network_inst|rgmii_send_inst|tx_pll_inst|altpll_component|auto_generated|pll1|clk[0] -to tx_clock 18
-set_max_delay -from network_inst|rgmii_send_inst|tx_pll_inst|altpll_component|auto_generated|pll1|clk[0] -to network_inst|rgmii_send_inst|tx_pll_inst|altpll_component|auto_generated|pll1|clk[0] 18
-set_max_delay -from tx_clock -to network_inst|rgmii_send_inst|tx_pll_inst|altpll_component|auto_generated|pll1|clk[0] 18
-set_max_delay -from tx_clock -to tx_clock 18
+set_max_delay -from network_inst|rgmii_send_inst|tx_pll_inst|altpll_component|auto_generated|pll1|clk[0] -to tx_clock 19
+set_max_delay -from network_inst|rgmii_send_inst|tx_pll_inst|altpll_component|auto_generated|pll1|clk[0] -to network_inst|rgmii_send_inst|tx_pll_inst|altpll_component|auto_generated|pll1|clk[0] 19
+set_max_delay -from tx_clock -to network_inst|rgmii_send_inst|tx_pll_inst|altpll_component|auto_generated|pll1|clk[0] 19
+set_max_delay -from tx_clock -to tx_clock 19
 set_max_delay -from PHY_RX_CLOCK -to PHY_RX_CLOCK 9
 
 #**************************************************************
@@ -214,8 +212,7 @@ set_max_delay -from PHY_RX_CLOCK -to PHY_RX_CLOCK 9
 #**************************************************************
 
 set_min_delay -from virt_PHY_RX_CLOCK -to PHY_RX_CLOCK -3
-#set_min_delay -from PHY_RX_CLOCK -to PHY_RX_CLOCK -1
-
+set_min_delay -from PHY_RX_CLOCK -to PHY_RX_CLOCK -1
 set_min_delay -from PLL_IF_inst|altpll_component|auto_generated|pll1|clk[2] -to PLL_IF_inst|altpll_component|auto_generated|pll1|clk[1] -1
 
 

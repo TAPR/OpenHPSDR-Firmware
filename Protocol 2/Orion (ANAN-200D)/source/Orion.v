@@ -446,6 +446,15 @@
 			 - Tweaked timings in SDC file to meet timing closure.
 			 - changed FW version number to v1.4
  
+2018	Dec  25 - (N1GP) Noted xmit spurs on bands > 20 mtrs, didn't happen on v1.3
+			 - Put receiver_inst1 back to using fifo_clear
+			 - Replaced _122MHz with C122_clk to better match DAC timings w/ ADC's
+			 - Changed Rx NR code to use generate
+			 - Updated SPI.v to ensure data is constant throughout transfer
+			 - Changed profile_CW so char_PTT stays active in state 0 if CW_char is found active
+			   to avoid potential CW_PTT issues.
+			 - Changed FW version number to v1.5
+
 */
 
 module Orion(
@@ -636,7 +645,7 @@ parameter M_TPD   = 4;
 parameter IF_TPD  = 2;
 
 localparam board_type = 8'h04;		  	// 00 for Metis, 01 for Hermes, 02 for Griffin, 03 for Angelia, 04 for Orion, and 05 for Orion MkII
-parameter  Orion_version = 8'd14;			// FPGA code version
+parameter  Orion_version = 8'd15;			// FPGA code version
 parameter  protocol_version = 8'd37;	// openHPSDR protocol version implemented
 
 //--------------------------------------------------------------
@@ -653,7 +662,7 @@ assign IF_rst = network_state;  // hold code in reset until Ethernet code is run
 
 // transfer IF_rst to 122.88MHz clock domain to generate C122_rst
 cdc_sync #(1)
-	reset_C122 (.siga(IF_rst), .rstb(0), .clkb(_122MHz), .sigb(C122_rst)); // 122.88MHz clock domain reset
+	reset_C122 (.siga(IF_rst), .rstb(0), .clkb(C122_clk), .sigb(C122_rst)); // 122.88MHz clock domain reset
 	
 cdc_sync #(1)
 	reset_Alex (.siga(IF_rst), .rstb(0), .clkb(SPI_clk), .sigb(SPI_Alex_rst));  // SPI_clk domain reset
@@ -664,7 +673,6 @@ wire timer_reset = (HW_reset1 | HW_reset2 | HW_reset3 | HW_reset4);
 
 reg [27:0] sec_count;
 wire HW_timeout;
-`ifdef DONTDO
 always @ (posedge rx_clock)
 begin
 	if (HW_timer_enable) begin
@@ -675,8 +683,7 @@ begin
 	else sec_count <= 28'd0;
 end
 
- assign HW_timeout = (sec_count >= 28'd250_000_000) ? 1'd1 : 1'd0;   
-`endif
+ assign HW_timeout = (sec_count >= 28'd250_000_000) ? 1'd1 : 1'd0;
 
 
 //---------------------------------------------------------
@@ -971,7 +978,7 @@ wire 			C122_run;
 
 		Rx_fifo Rx0_fifo_inst(.wrclk (C122_clk),.rdreq (fifo_rdreq[0]),.rdclk (tx_clock),.wrreq (Rx_fifo_wreq[0] && write_enable), 
 							 .data (Rx_fifo_data[0]), .q (Rx_data[0]), .wrfull(Rx_fifo_full[0]), .rdempty(Rx_fifo_empty),
-							 .rdusedw(Rx_used[0]), .aclr (IF_rst | Rx_fifo_clr[0] | !C122_run | fifo_clear ));  											
+							 .rdusedw(Rx_used[0]), .aclr (IF_rst | Rx_fifo_clr[0] | !run | fifo_clear ));  											
 							  
 		Rx_fifo_ctrl0 #(NR) Rx0_fifo_ctrl_inst( .reset(!C122_run || !C122_EnableRx0_7[0] ), .clock(C122_clk), .data_in_I(rx_I[1]), .data_in_Q(rx_Q[1]), // was rx_Q[1]
 							.spd_rdy(strobe[0]), .spd_rdy2(strobe[1]), .fifo_full(Rx_fifo_full[0]), .Rx_fifo_empty(C122_Rx_fifo_empty),  //.Rx_number(d),
@@ -1007,8 +1014,8 @@ Mux_clear Mux_clear_inst( .clock(C122_clk), .Mux(C122_SyncRx[0][1]), .phy_ready(
 													
 		assign  fifo_ready[1] = (Rx_used[1] > 12'd1427) ? 1'b1 : 1'b0;  // used to signal that fifo has enough data to send to PC
 
-genvar d;
 generate
+genvar d;
 
 for (d = 2 ; d < NR; d++)
 	begin:p
@@ -1213,7 +1220,6 @@ assign Rx_audio = CW_PTT && (sidetone_level != 0) ? {prof_sidetone, prof_sideton
 
 // send receiver audio to TLV320 in I2S format, swap L&R
 audio_I2S audio_I2S_inst (.run(run), .empty(Audio_empty), .BCLK(CBCLK), .rdusedw(Rx_Audio_Used), .LRCLK(CLRCLK), .data_in({Rx_audio[15:0], Rx_audio[31:16]}), .data_out(CDIN), .get_data(get_audio_samples)); 
-//audio_I2S audio_I2S_inst (.run(run), .empty(Audio_empty), .BCLK(CBCLK), .rdusedw(Rx_Audio_Used), .LRCLK(CLRCLK), .data_in(Rx_audio), .data_out(CDIN), .get_data(get_audio_samples)); 
 
 
 //----------------------------------------------------
@@ -1247,7 +1253,7 @@ wire [47:0]C122_IQ1_data;
 wire [47:0]Tx1_IQ_data;
 wire [12:0]write_used;
 
-Tx1_IQ_fifo Tx1_IQ_fifo_inst(.wrclk (rx_clock),.rdreq (req1),.rdclk (_122MHz),.wrreq(Tx1_fifo_wrreq), 
+Tx1_IQ_fifo Tx1_IQ_fifo_inst(.wrclk (rx_clock),.rdreq (req1),.rdclk (C122_clk),.wrreq(Tx1_fifo_wrreq), 
 					 .data (Tx1_IQ_data), .q(C122_IQ1_data), .aclr(!run | IF_rst), .wrusedw(write_used));
 					 
 // Manage Tx I&Q data to feed to Tx  - parameter is port #
@@ -1389,7 +1395,7 @@ end
 //                 All DSP code is in the Receiver module
 //------------------------------------------------------------------------------
 
-wire       [31:0] C122_frequency_HZ [0:NR-1];   // frequency control bits for CORDIC
+wire      [31:0] C122_frequency_HZ [0:NR-1];   // frequency control bits for CORDIC
 reg       [31:0] C122_frequency_HZ_Tx;
 reg       [31:0] C122_last_freq [0:NR-1];
 reg       [31:0] C122_last_freq_Tx;
@@ -1407,10 +1413,10 @@ wire      [31:0] C122_phase_word[0:NR-1];
 wire [15:0] select_input_RX[0:NR-1];		// set receiver module input sources
 reg 		 			frequency_change[0:NR-1];  // bit set when frequency of Rx[n] changes
 
-genvar c;
 generate
-  for (c = 0; c < NR; c++) 
-   begin: MDC 
+genvar c;
+  for (c = 0; c < NR; c = c + 1) 
+   begin: MDC
 	
 	// Move RxADC[n] to C122 clock domain
 	cdc_mcp #(16) ADC_select
@@ -1420,46 +1426,42 @@ generate
 	// Move Rx[n] sample rate to C122 clock domain
 	cdc_mcp #(16) S_rate
 	(.a_rst(C122_rst), .a_clk(rx_clock), .a_data(RxSampleRate[c]), .a_data_rdy(Rx_data_ready), .b_rst(C122_rst), .b_clk(C122_clk), .b_data(C122_SampleRate[c]));
-	
+
+	// move Rx phase words to C122 clock domain
+	cdc_sync #(32) Rx_freqX
+	(.siga(Rx_frequency[c]), .rstb(C122_rst), .clkb(C122_clk), .sigb(C122_frequency_HZ[c]));
+
+	if (c > 1) begin: RXGEN
+		receiver2 receiver_instX(   
+		//control
+		.reset(!C122_run),
+		.clock(C122_clk),
+		.sample_rate(C122_SampleRate[c]),
+		.frequency(C122_frequency_HZ[c]),     // PC send phase word now
+		.out_strobe(strobe[c]),
+		//input
+		.in_data(select_input_RX[c]),
+		//output
+		.out_data_I(rx_I[c]),
+		.out_data_Q(rx_Q[c])
+		);
+	end
   end
 endgenerate
 
-always @ (posedge C122_clk) begin
-    select_input_RX[0] = C122_RxADC[0] == 8'd1 ? temp_ADC[1] : temp_ADC[0];
-    //select_input_RX[1] = temp_DACD;
-    select_input_RX[1] = C122_RxADC[1] == 8'd2 ? temp_DACD : (C122_RxADC[1] == 8'd1 ? temp_ADC[1] : temp_ADC[0]); 
-    select_input_RX[2] = C122_RxADC[2] == 8'd1 ? temp_ADC[1] : temp_ADC[0]; 
-    select_input_RX[3] = C122_RxADC[3] == 8'd1 ? temp_ADC[1] : temp_ADC[0]; 
-    select_input_RX[4] = C122_RxADC[4] == 8'd1 ? temp_ADC[1] : temp_ADC[0]; 
-    select_input_RX[5] = C122_RxADC[5] == 8'd1 ? temp_ADC[1] : temp_ADC[0]; 
-    select_input_RX[6] = C122_RxADC[6] == 8'd1 ? temp_ADC[1] : temp_ADC[0]; 
+genvar e;
+generate
+for (e = 0; e < NR; e = e + 1) begin : rxloop
+	always @(posedge C122_clk)
+	begin
+		if (e == 1) select_input_RX[e] = C122_RxADC[e] == 8'd2 ? temp_DACD : (C122_RxADC[e] == 8'd1 ? temp_ADC[1] : temp_ADC[0]);
+		else select_input_RX[e] = C122_RxADC[e] == 8'd1 ? temp_ADC[1] : temp_ADC[0];
+	end
 end
-
-// move Rx phase words to C122 clock domain
-cdc_sync #(32) Rx_freq0 
-(.siga(Rx_frequency[0]), .rstb(C122_rst), .clkb(C122_clk), .sigb(C122_frequency_HZ[0]));
-
-cdc_sync #(32) Rx_freq1 
-(.siga(Rx_frequency[1]), .rstb(C122_rst), .clkb(C122_clk), .sigb(C122_frequency_HZ[1]));	
-
-cdc_sync #(32) Rx_freq2 
-(.siga(Rx_frequency[2]), .rstb(C122_rst), .clkb(C122_clk), .sigb(C122_frequency_HZ[2]));	
-
-cdc_sync #(32) Rx_freq3 
-(.siga(Rx_frequency[3]), .rstb(C122_rst), .clkb(C122_clk), .sigb(C122_frequency_HZ[3]));	
-
-cdc_sync #(32) Rx_freq4 
-(.siga(Rx_frequency[4]), .rstb(C122_rst), .clkb(C122_clk), .sigb(C122_frequency_HZ[4]));	
-
-cdc_sync #(32) Rx_freq5 
-(.siga(Rx_frequency[5]), .rstb(C122_rst), .clkb(C122_clk), .sigb(C122_frequency_HZ[5]));	
-
-cdc_sync #(32) Rx_freq6 
-(.siga(Rx_frequency[6]), .rstb(C122_rst), .clkb(C122_clk), .sigb(C122_frequency_HZ[6]));	
+endgenerate
 
 	receiver2 receiver_inst0(   
 	//control
-	//.reset(fifo_clear || !C122_run || !C122_EnableRx0_7[0]),
 	.reset(fifo_clear || !C122_run),
 	.clock(C122_clk),
 	.sample_rate(C122_SampleRate[0]),
@@ -1474,8 +1476,7 @@ cdc_sync #(32) Rx_freq6
 
 	receiver2 receiver_inst1(   
 	//control
-	//.reset(fifo_clear || !C122_run || !C122_EnableRx0_7[0]),  
-	.reset(fifo_clear1 || !C122_run),
+	.reset(fifo_clear || !C122_run),
 	.clock(C122_clk),
 	.sample_rate(C122_SampleRate[1]),
 	.frequency(C122_frequency_HZ[1]),     // PC send phase word now
@@ -1486,83 +1487,6 @@ cdc_sync #(32) Rx_freq6
 	.out_data_I(rx_I[1]),
 	.out_data_Q(rx_Q[1])
 	);
-
-
-	receiver2 receiver_inst2(   
-	//control
-	.reset(!C122_run),
-	.clock(C122_clk),
-	.sample_rate(C122_SampleRate[2]),
-	.frequency(C122_frequency_HZ[2]),     // PC send phase word now
-	.out_strobe(strobe[2]),
-	//input
-	.in_data(select_input_RX[2]),
-	//output
-	.out_data_I(rx_I[2]),
-	.out_data_Q(rx_Q[2])
-	);
-	
-
-	receiver2 receiver_inst3(   
-	//control
-	.reset(!C122_run),
-	.clock(C122_clk),
-	.sample_rate(C122_SampleRate[3]),
-	.frequency(C122_frequency_HZ[3]),     // PC send phase word now
-	.out_strobe(strobe[3]),
-	//input
-	.in_data(select_input_RX[3]),
-	//output
-	.out_data_I(rx_I[3]),
-	.out_data_Q(rx_Q[3])
-	);	
-	
-
-	receiver2 receiver_inst4(   
-	//control
-	.reset(!C122_run),
-	.clock(C122_clk),
-	.sample_rate(C122_SampleRate[4]),
-	.frequency(C122_frequency_HZ[4]),     // PC send phase word now
-	.out_strobe(strobe[4]),
-	//input
-	.in_data(select_input_RX[4]),
-	//output
-	.out_data_I(rx_I[4]),
-	.out_data_Q(rx_Q[4])
-	);	
-
-	
-
-	receiver2 receiver_inst5(   
-	//control
-	.reset(!C122_run),
-	.clock(C122_clk),
-	.sample_rate(C122_SampleRate[5]),
-	.frequency(C122_frequency_HZ[5]),     // PC send phase word now
-	.out_strobe(strobe[5]),
-	//input
-	.in_data(select_input_RX[5]),
-	//output
-	.out_data_I(rx_I[5]),
-	.out_data_Q(rx_Q[5])
-	);	
-	
-	
-
-	receiver2 receiver_inst6(   
-	//control
-	.reset(!C122_run),
-	.clock(C122_clk),
-	.sample_rate(C122_SampleRate[6]),
-	.frequency(C122_frequency_HZ[6]),     // PC send phase word now
-	.out_strobe(strobe[6]),
-	//input
-	.in_data(select_input_RX[6]),
-	//output
-	.out_data_I(rx_I[6]),
-	.out_data_Q(rx_Q[6])
-	);	
 
 // only using Rx0 and Rx1 Sync for now so can use simpler code
 	// Move SyncRx[n] into C122 clock domain
@@ -1612,7 +1536,7 @@ assign J15_6   = SPI_TX_LOAD;      // Alex Tx_load or Apollo Enable
 wire req1;
 wire [16:0] y2_r, y2_i;
 
-CicInterpM5 #(.RRRR(640), .IBITS(24), .OBITS(17), .GBITS(38)) in2 (_122MHz, 1'd1, req1, IQ_Tx_data[47:24],
+CicInterpM5 #(.RRRR(640), .IBITS(24), .OBITS(17), .GBITS(38)) in2 (C122_clk, 1'd1, req1, IQ_Tx_data[47:24],
 					IQ_Tx_data[23:0], y2_r, y2_i); 
 
 	
@@ -1641,7 +1565,7 @@ assign Q = (VNA | CW_PTT)  ? 17'd0 : y2_r;
 
 
 cpl_cordic # (.IN_WIDTH(17)) 
- 		cordic_inst (.clock(_122MHz), .frequency(C122_frequency_HZ_Tx), .in_data_I(I),  
+ 		cordic_inst (.clock(C122_clk), .frequency(C122_frequency_HZ_Tx), .in_data_I(I),  
 		.in_data_Q(Q), .out_data_I(C122_cordic_i_out), .out_data_Q());							// .out_data is 22 bits.
 			 	 
 /* 
@@ -1937,7 +1861,7 @@ assign  DITH_2 = dither[1];
 
 // transfer C&C data in rx_clock domain, on strobe, into relevant clock domains
 cdc_mcp #(32) Tx1_freq 
- (.a_rst(C122_rst), .a_clk(rx_clock), .a_data(Tx0_frequency), .a_data_rdy(Alex_data_ready), .b_rst(C122_rst), .b_clk(_122MHz), .b_data(C122_frequency_HZ_Tx));
+ (.a_rst(C122_rst), .a_clk(rx_clock), .a_data(Tx0_frequency), .a_data_rdy(Alex_data_ready), .b_rst(C122_rst), .b_clk(C122_clk), .b_data(C122_frequency_HZ_Tx));
  
 // move Mux data into C122_clk domain
 wire [7:0]C122_Mux;

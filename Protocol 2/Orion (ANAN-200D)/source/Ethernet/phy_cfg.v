@@ -55,11 +55,7 @@ module phy_cfg(
 wire [15:0] values [8:0];
 assign values[8] = {6'b0, allow_1Gbit, 9'b0};
 assign values[7] = 16'h8104;
-assign values[6] = {8'h30, 8'h70};  //rx and tx clock delay, in 0.12 ns units to reg 104h, changed 25 Sept
-//G-assign values[6] = {8'h30, 8'h90};  //rx and tx clock delay, in 0.12 ns units to reg 104h, changed 25 Sept
-//Bassign values[6] = {8'h30, 8'h60};  //rx and tx clock delay, in 0.12 ns units to reg 104h, changed 25 Sept
-//Bassign values[6] = {8'h30, 8'h40};  //rx and tx clock delay, in 0.12 ns units to reg 104h, changed 25 Sept
-//Gassign values[6] = {8'h30, 8'h70};  //rx and tx clock delay, in 0.12 ns units to reg 104h, changed 25 Sept
+assign values[6] = {8'h50, 8'h70};  //rx and tx clock delay, in 0.12 ns units to reg 104h, changed 25 Sept
 assign values[5] = 16'h8105;
 assign values[4] = 16'h0000;			// no Rx pad skews, reg 105h		
 assign values[3] = 16'h8106;
