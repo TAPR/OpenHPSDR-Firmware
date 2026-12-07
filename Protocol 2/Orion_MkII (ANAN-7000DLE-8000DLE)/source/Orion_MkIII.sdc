@@ -18,16 +18,17 @@ create_clock -name {PHY_CLK125} -period 8.000 -waveform { 0.000 4.000 } [get_por
 create_clock -name {PHY_RX_CLOCK} -period 8.000 -waveform { 2.000 6.000 } [get_ports {PHY_RX_CLOCK}]
 create_clock -name {CLOCK_25MHZ} -period 40.000 -waveform { 0.000 20.000 } [get_ports {CLOCK_25MHZ}]
 
-set_clock_groups -exclusive -group {CLOCK_25MHZ}
-#set_clock_groups -exclusive -group {PHY_CLK125}
-set_clock_groups -exclusive -group {PHY_RX_CLOCK}
-
 #virtual base clocks on required inputs
 create_clock -name {virt_PHY_RX_CLOCK} -period 8.000 -waveform { 0.000 4.000 } 
 create_clock -name {virt_122MHz} -period 8.138 -waveform { 0.000 4.069 } 
 create_clock -name {virt_CBCLK} -period 325.520 -waveform { 0.000 162.760 } 
 
+set_clock_groups -asynchronous -group [get_clocks {PHY_CLK125}] -group [get_clocks {LTC2208_122MHz}]
+
 set_clock_groups -exclusive -group {virt_PHY_RX_CLOCK}
+set_clock_groups -exclusive -group {CLOCK_25MHZ}
+#set_clock_groups -exclusive -group {PHY_CLK125}
+set_clock_groups -exclusive -group {PHY_RX_CLOCK}
 
 derive_pll_clocks
 derive_clock_uncertainty
@@ -83,9 +84,9 @@ set_clock_groups -asynchronous  -group { \
 					tx_clock \
 					PHY_TX_CLOCK \
 				       } \
-				-group {LTC2208_122MHz_2} \
 				-group { \
 					LTC2208_122MHz \
+					LTC2208_122MHz_2 \
 					_122MHz \
 					PLL_IF_inst|altpll_component|auto_generated|pll1|clk[0] \
 					PLL_IF_inst|altpll_component|auto_generated|pll1|clk[1] \
@@ -245,7 +246,6 @@ set_multicycle_path -from [get_keepers {sdr_send:sdr_send_inst|udp_tx_length[*]}
 # Set False Paths
 #**************************************************************
  
-set_false_path -from [get_clocks {LTC2208_122MHz}] -to [get_clocks {LTC2208_122MHz_2}]
 set_false_path -from [get_ports {PHY_RESET_N}]
 
 # Set false path to generated clocks that feed output pins

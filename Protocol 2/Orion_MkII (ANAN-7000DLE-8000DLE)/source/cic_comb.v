@@ -19,6 +19,10 @@ Boston, MA  02110-1301, USA.
 //------------------------------------------------------------------------------
 //           Copyright (c) 2008 Alex Shovkoplyas, VE3NEA
 //------------------------------------------------------------------------------
+// 2026 Jun 14 - (eu2av-Yurij)
+// - Removed unused cic_comp module (dead code).
+// - cic_comb itself unchanged.
+//------------------------------------------------------------------------------
 
 
 
@@ -43,3 +47,5 @@ always @(posedge clock)
 
 
 endmodule
+
+// (Unused cic_comp module removed during DSP audit.)

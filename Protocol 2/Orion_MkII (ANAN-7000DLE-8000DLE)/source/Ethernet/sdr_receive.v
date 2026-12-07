@@ -98,7 +98,7 @@ begin
 						case (udp_rx_data)				// get command 
 							// allow Discovery to this address or broadcast
 							2: state <= ST_DISCOVERY;
-							3: if (broadcast) state <= ST_SETIP; 
+							3: if (broadcast)  state <= ST_SETIP; 
 							4: if (!broadcast) state <= ST_ERASE;
 							5: if (!broadcast) state <= ST_PROGRAM_FIFO;
 							6: if (!broadcast) state <= ST_RESET;           // reset the FPGA; useful to enter into the bootloader
@@ -155,9 +155,8 @@ begin
 				endcase
 				byte_cnt <= byte_cnt + 9'd1;
 			end
-
-		ST_RESET: nconfig <= 1'b1;													// reset the FPGA immediatelty
 	
+		ST_RESET: nconfig <= 1'b1;													// reset the FPGA immediatelty
 		// wait for the end of sending
 		ST_TX:  if (!sending_sync) state <= ST_IDLE;
 		
