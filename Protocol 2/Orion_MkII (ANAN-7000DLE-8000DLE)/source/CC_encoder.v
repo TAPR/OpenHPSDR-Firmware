@@ -75,10 +75,14 @@ module CC_encoder (
 							input [15:0]User_ADC2,
 							input [3:0] User_IO,
 							input empty,
-							input full,							
+							input full,
+							input pk_detect_ack,		// from Orion_ADC
+						
 						   //output reg [7:0] CC_data[0:56],
 							output reg [7:0] CC_data[0:55],
-							output reg ready
+							output reg ready,
+							output reg pk_detect_reset // to Orion_ADC 
+							
 							);
 							
 parameter update_rate = 200; 					// number of mS between updates if no change in data	
@@ -137,6 +141,7 @@ end
 	
 // set ready flag when C&C data changes. Clear flag when ACK received
 
+
 reg [2:0] state = 0;
 reg [5:0] count = 0;
 reg [24:0] counter = 0;
@@ -172,8 +177,10 @@ begin
 				counter <= 25'd0;
 				count <= 6'b0;
 				ready <= 1'b0;
+				pk_detect_reset <= 1'b1;		// signal Orion_ADC to begin new pk detect interval
 				state <= 0;
 			end
+			if (pk_detect_ack) pk_detect_reset <= 1'b0;  // clear pk detect reset once Orion_ADC receives interval reset signal
 		end 
 
 default: state <= 0;

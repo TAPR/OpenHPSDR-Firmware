@@ -154,6 +154,7 @@ set_clock_groups -asynchronous  -group { \
 					PLL_IF_inst|altpll_component|auto_generated|pll1|clk[2] \
 					PLL_inst|altpll_component|auto_generated|pll1|clk[0] \
 					PLL_inst|altpll_component|auto_generated|pll1|clk[1] \
+					PLL_30MHz_inst|altpll_component|auto_generated|pll1|clk[0] \
 					data_clk \
 					data_clk2 \
 					CBCLK \
@@ -178,17 +179,19 @@ set_clock_groups -asynchronous  -group { \
 #************************************************************** 
 
 set_max_delay -from _122MHz -to PLL_IF_inst|altpll_component|auto_generated|pll1|clk[3] 6
-set_max_delay -from _122MHz -to _122MHz 10
+set_max_delay -from _122MHz -to _122MHz 11
 
 set_max_delay -from LTC2208_122MHz -to LTC2208_122MHz 16
 
+set_max_delay -from PLL_IF_inst|altpll_component|auto_generated|pll1|clk[0] -to PLL_IF_inst|altpll_component|auto_generated|pll1|clk[3] 3
+
 set_max_delay -from network_inst|rgmii_send_inst|tx_pll_inst|altpll_component|auto_generated|pll1|clk[0] -to tx_clock 19
 set_max_delay -from network_inst|rgmii_send_inst|tx_pll_inst|altpll_component|auto_generated|pll1|clk[0] -to network_inst|rgmii_send_inst|tx_pll_inst|altpll_component|auto_generated|pll1|clk[0] 19
-
-#set_max_delay -from PLL_IF_inst|altpll_component|auto_generated|pll1|clk[3] -to PLL_IF_inst|altpll_component|auto_generated|pll1|clk[3] 11
+set_max_delay -from network_inst|rgmii_send_inst|tx_pll_inst|altpll_component|auto_generated|pll1|clk[0] -to PLL_30MHz_inst|altpll_component|auto_generated|pll1|clk[0] 4
 
 set_max_delay -from tx_clock -to network_inst|rgmii_send_inst|tx_pll_inst|altpll_component|auto_generated|pll1|clk[0] 19
 set_max_delay -from tx_clock -to tx_clock 19
+set_max_delay -from tx_clock -to PLL_30MHz_inst|altpll_component|auto_generated|pll1|clk[0] 4
 
 
 #**************************************************************
@@ -196,8 +199,7 @@ set_max_delay -from tx_clock -to tx_clock 19
 #**************************************************************
 
 set_min_delay -from virt_PHY_RX_CLOCK -to PHY_RX_CLOCK -4
-
-set_min_delay -from PHY_RX_CLOCK -to PHY_RX_CLOCK -3
+set_min_delay -from PHY_RX_CLOCK -to PHY_RX_CLOCK -4
 
 
 #**************************************************************

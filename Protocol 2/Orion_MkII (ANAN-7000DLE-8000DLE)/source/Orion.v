@@ -492,6 +492,16 @@
 					- removed all max/min delay constraints from Orion.sdc
 					- retimed/compiled iteratively until timing closed	
 					
+		Apr 17	- added peak detect for AIN1 and AIN2:
+							- replaced Orion_ADC.v with version from Orion_MkII_v1.6
+							- added pk_detect_reset and pk_detect_ack to Orion.v and CC_encoder.v
+							- added PLL_30MHz/.c0 to generate 30.72MHz clock for Orion_ADC,
+									results in a 7.68MHz clock to the ADC78H90 chip increasing 
+									AIN conversion rates x10
+					- changed to values[6] <= 16'h70FF in Ethernet/phy_cfg.v for PHY clk skew settings
+					- changed version number to v1.2
+					- removed all max/min delay constraints from Orion.sdc
+					- iteratively retimed/compiled until timing closed
 					
 					
 */
@@ -691,7 +701,7 @@ parameter M_TPD   = 4;
 parameter IF_TPD  = 2;
 
 localparam board_type = 8'h05;		  	// 00 for Metis, 01 for Hermes, 02 for Griffin, 03 for Angelia, and 05 for Orion
-parameter  Orion_version = 8'd11;			// FPGA code version
+parameter  Orion_version = 8'd12;			// FPGA code version
 parameter  protocol_version = 8'd33;	// openHPSDR protocol version implemented
 
 //--------------------------------------------------------------
@@ -1393,7 +1403,7 @@ reg [15:0]temp_ADC[0:1];
 reg [15:0] temp_DACD;
 //reg [15:0] x;
 
-always @ (posedge _122_90)
+always @ (posedge _122MHz)
 	temp_DACD <={C122_cordic_i_out[21:8], 2'b00};
 	//temp_DACD <= C122_cordic_i_out[22:7]; 	//for predistortion use (PureSignal)
 
@@ -1628,6 +1638,8 @@ assign select_input_RX[6] = C122_RxADC[6] == 8'd2 ? temp_DACD : (C122_RxADC[6] =
 //---------------------------------------------------------
 //    ADC SPI interface 
 //---------------------------------------------------------
+// generate a 30.72MHz clock for the Orion_ADC module, results in a 7.68MHz clock to the ADC78H90 chip
+PLL_30MHz PLL_30MHz_inst(.inclk0(_122MHz), .c0(userADC_clock));
 
 wire [11:0] AIN1;  // FWD_power
 wire [11:0] AIN2;  // REV_power
@@ -1636,8 +1648,12 @@ wire [11:0] AIN4;  // User 2
 wire [11:0] AIN5;  // holds 12 bit ADC value of Forward Voltage detector.
 wire [11:0] AIN6;  // holds 12 bit ADC of 13.8v measurement 
 
-Orion_ADC ADC_SPI(.clock(CBCLK), .SCLK(ADCCLK), .nCS(nADCCS), .MISO(ADCMISO), .MOSI(ADCMOSI),
-				   .AIN1(AIN1), .AIN2(AIN2), .AIN3(AIN3), .AIN4(AIN4), .AIN5(AIN5), .AIN6(AIN6));	
+wire pk_detect_reset;
+wire pk_detect_ack;
+
+Orion_ADC ADC_SPI(.clock(userADC_clock/*CBCLK*/), .SCLK(ADCCLK), .nCS(nADCCS), .MISO(ADCMISO), .MOSI(ADCMOSI),
+				   .AIN1(AIN1), .AIN2(AIN2), .AIN3(AIN3), .AIN4(AIN4), .AIN5(AIN5), .AIN6(AIN6),
+					.pk_detect_reset(pk_detect_reset), .pk_detect_ack(pk_detect_ack));	
 				   
 
 wire Alex_SPI_SDO;
@@ -1711,7 +1727,7 @@ cpl_cordic # (.IN_WIDTH(17))
         = cos(f1 + f2) + j sin(f1 + f2)
 */
 
-always @ (posedge _122MHz)
+always @ (posedge _122_90)
 begin
  	   DACD <= debounce_IO5 ? (16'd32768 + temp_DACD) : 16'b0; 				// convert to 16-bit offset binary format and assign to DACD
 		//DACD <= {C122_cordic_i_out[22], ~C122_cordic_i_out[21:7]};  // convert top 16-bits to offset binary for TxDAC
@@ -2051,11 +2067,13 @@ CC_encoder #(50, NR) CC_encoder_inst (				// 50mS update rate
 					.User_ADC2 (user_analog2),
 					.User_IO ({3'b0, IO2, debounce_IO8, IO6, debounce_IO5, IO4}),
 					.empty(almost_empty),
-					.full(almost_full),					
+					.full(almost_full),
+					.pk_detect_ack(pk_detect_ack),		// from Orion_ADC
 							
 					//	outputs
 					.CC_data (CC_data),
-					.ready (CC_data_ready)
+					.ready (CC_data_ready),
+					.pk_detect_reset(pk_detect_reset)	// to Orion_ADC
 				);
 							
  

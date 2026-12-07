@@ -1,13 +1,13 @@
-/* Quartus II 64-Bit Version 13.1.0 Build 162 10/23/2013 SJ Web Edition */
+/* Quartus Prime Version 16.1.0 Build 196 10/24/2016 SJ Lite Edition */
 JedecChain;
 	FileRevision(JESD32A);
 	DefaultMfr(6E);
 
 	P ActionCode(Cfg)
-		Device PartName(EP4CE115F29) Path("E:/HPSDR/trunk/New_Protocol/Angelia_new_protocol/Angelia_Joe_7Rx/") File("Angelia_NP_v9.2.sof") MfrSpec(OpMask(1));
+		Device PartName(EPCS128) Path("C:/Users/K5SO/Desktop/Orion_MkII_NP/Orion_MkII_NP_v1.1_source/") File("output_file.pof") MfrSpec(OpMask(1) Child_OpMask(2 1 1));
 
 ChainEnd;
 
 AlteraBegin;
-	ChainType(JTAG);
+	ChainType(asc);
 AlteraEnd;
