@@ -90,29 +90,25 @@ module SPI(
 				output reg Tx_load_strobe
 			);
 
-reg do_reset;
 reg [2:0] spi_state;
 reg [4:0] data_count;
 reg [31:0] previous_Alex_data; 
-reg loop_count; 					// used to send data word twice each time data word has changed
+//reg loop_count; 					// used to send data word twice each time data word has changed
 
 always @ (posedge spi_clock)
 begin
 case (spi_state)
 3'd0:	begin
 		if (reset | ( enable & (Alex_data != previous_Alex_data))) begin
-			do_reset <= (reset) ? 1'b1 : 1'b0;	// remember reset throughout all 32 bits
-			previous_Alex_data <= Alex_data; // save current data right away, it could change
+			previous_Alex_data <= reset ? 32'd0 : Alex_data; // save current data right away, it could change
 			data_count <= 5'd31;				// set starting bit count to 31
 			spi_state <= 3'd1;
 		end
+		else spi_state <= 3'd0;					// wait for Alex data to change
 	end		
 3'd1:	begin
-	if (do_reset) 
-		SPI_data <= 1'b0;
-	else 
 		SPI_data <= previous_Alex_data[data_count];	// set up data to send
-	spi_state <= 3'd2;
+		spi_state <= 3'd2;
 	end
 3'd2:	begin
 	SPI_clock <= 1'b1;					// set clock high
@@ -140,14 +136,14 @@ case (spi_state)
 	end
 3'd6:	begin
 	Rx_load_strobe <= 1'b0;				// reset Rx strobe
-	loop_count <= loop_count + 1'b1; // loop_count increments each time the SPI data word is sent after a word change is detected
-	if (loop_count == 1'b1) begin			
-			data_count <= 5'd31;		// set starting bit count to 31
-			spi_state <= 3'd1;			// send data word twice
-		end
-		else begin
+//	loop_count <= loop_count + 1'b1; // loop_count increments each time the SPI data word is sent after a word change is detected
+//	if (loop_count == 1'b1) begin			
+//			data_count <= 5'd31;		// set starting bit count to 31
+//			spi_state <= 3'd1;			// send data word twice
+//		end
+//		else begin
 			spi_state <= 3'd0;			// reset for next run
-		end
+//		end
 	end
 	
 endcase

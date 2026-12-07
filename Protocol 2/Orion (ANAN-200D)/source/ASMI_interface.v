@@ -29,7 +29,7 @@
 
 
 
-module ASMI_interface (clock, busy, erase, erase_ACK, IF_Rx_used, rdreq, IF_PHY_data,
+module ASMI_interface (clock, busy, erase, erase_ACK, IF_Rx_used, rdreq, IF_PHY_data, checksum,
 					   erase_done, erase_done_ACK, send_more, send_more_ACK, num_blocks, NCONFIG); 
 
 input 	wire 	clock;
@@ -46,6 +46,7 @@ output 	reg 	erase_done;
 output  reg		send_more;
 output  reg		erase_ACK;
 output  reg     NCONFIG;
+output	reg     [15:0]checksum;
 
 
 reg		sector_erase;		// set to clear a sector of memory
@@ -79,6 +80,7 @@ case (state)
 		byte_count <= 0;
 		page <= 0;
 		send_more <= 0;
+		checksum <= 16'd0;
 		NCONFIG <= 0;
 		if (erase) 
 			 state <= 1'd1;
@@ -138,6 +140,7 @@ case (state)
 		else begin
 			write_enable <= 1'b1;			// enable write to the ASMI 
 			shift_bytes <= 1'b1;			// enable loading data into the ASMI memory
+			checksum <= checksum + IF_PHY_data;	// calculate a 16 bit checksum
 			byte_count <= byte_count + 1'b1;
 		end
 	end 

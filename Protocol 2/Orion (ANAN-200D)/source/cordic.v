@@ -140,10 +140,10 @@ begin
 		 2: begin X[0] <= -in_data_ext;   Y[0] <= -in_data_ext; end
 		 3: begin X[0] <=  in_data_ext;   Y[0] <= -in_data_ext; end
 	  endcase
-  end 
 
-  //subtract quadrant and Pi/4 from the angle
-  Z[0] <= {~phase[WP-3], ~phase[WP-3], phase[WP-4:WP-WZ-1]};
+	  //subtract quadrant and Pi/4 from the angle
+	  Z[0] <= {~phase[WP-3], ~phase[WP-3], phase[WP-4:WP-WZ-1]};
+  end 
 
   //advance NCO
   if 
