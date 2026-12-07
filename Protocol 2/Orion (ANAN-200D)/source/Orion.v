@@ -414,6 +414,9 @@
 					- changed version number to v0.9
 					- removed all max/min delay constraints in Orion.sdc
 					- retimed/compiled iteratively until timing closed
+		Mar 9		- increased bootloader area in ASMI.v to 2MB vs 1MB, set erase boundary limit to 
+						6MB, set FPGA image starting address to 24'h200000
+					- changed firmware version number to v1.0					
 					
 */
 
@@ -605,7 +608,7 @@ parameter M_TPD   = 4;
 parameter IF_TPD  = 2;
 
 localparam board_type = 8'h04;		  	// 00 for Metis, 01 for Hermes, 02 for Griffin, 03 for Angelia, 04 for Orion, and 05 for Orion MkII
-parameter  Orion_version = 8'd9;			// FPGA code version
+parameter  Orion_version = 8'd10;			// FPGA code version
 parameter  protocol_version = 8'd33;	// openHPSDR protocol version implemented
 
 //--------------------------------------------------------------
