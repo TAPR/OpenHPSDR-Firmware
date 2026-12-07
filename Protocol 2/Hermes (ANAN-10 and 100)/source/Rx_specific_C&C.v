@@ -117,7 +117,7 @@ module Rx_specific_CC
 			);
 			
 parameter port = 16'd1025;	
-parameter NR = 8;		
+parameter NR;
 			
 localparam 
 				IDLE = 1'd0,
@@ -125,7 +125,7 @@ localparam
 			
 reg [31:0] CC_sequence_number;
 reg [10:0] byte_number;
-reg [$clog2(NR):0] j;
+integer j;
 reg [9:0] k;
 reg [10:0]l;
 
@@ -173,9 +173,13 @@ begin
 	
 
 				case (byte_number)
-				    1363: Mux 							<= udp_rx_data;
+//RRK?				    1363: Mux 							<= udp_rx_data;
 					 1441: Rx_data_ready <= 1'b1;
-					 1443: Rx_data_ready <= 1'b0;
+					 1443: begin 
+								Mux							<= udp_rx_data;
+								Rx_data_ready <= 1'b0;
+							//	HW_reset <= 1'b0;
+							 end
 
 									  
 			   default: if (byte_number > 11'd1443) state <= IDLE;  

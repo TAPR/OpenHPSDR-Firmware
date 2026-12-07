@@ -181,6 +181,8 @@ set_max_delay -from _122MHz -to _122MHz 13
 
 set_max_delay -from userADC_clk -to network_inst|rgmii_send_inst|tx_pll_inst|altpll_component|auto_generated|pll1|clk[0] 8
 
+set_max_delay -from network_inst|rgmii_send_inst|tx_pll_inst|altpll_component|auto_generated|pll1|clk[0] -to userADC_clk 1
+
 
 #**************************************************************
 # Set Minimum Delay
@@ -188,6 +190,7 @@ set_max_delay -from userADC_clk -to network_inst|rgmii_send_inst|tx_pll_inst|alt
 
 set_min_delay -from PLL_IF_inst|altpll_component|auto_generated|pll1|clk[2] -to PLL_IF_inst|altpll_component|auto_generated|pll1|clk[1] -1
 
+set_min_delay -from network_inst|rgmii_send_inst|tx_pll_inst|altpll_component|auto_generated|pll1|clk[0] -to userADC_clk -2
 
 #**************************************************************
 # Set False Paths

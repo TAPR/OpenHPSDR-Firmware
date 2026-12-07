@@ -152,11 +152,12 @@ begin
 								data_ready 		<= 1'b0;
 							end 
 									  
-			   default: if (byte_number > 7'd59) state <= IDLE; 
+			   default: if (byte_number > 8'd59) state <= IDLE; 
 			   endcase  
 		  
-				byte_number <= byte_number + 7'd1;
+				byte_number <= byte_number + 8'd1;
 			end
+		END: state <= IDLE;
 		default: state <= IDLE;
 		endcase 
 	else state <= IDLE;	
@@ -164,6 +165,6 @@ begin
 end		
 
 // inhibit HW_reset if Ethernet data stops 
-assign HW_reset = (byte_number > 4  && udp_rx_active);
+assign HW_reset = (byte_number > 8'd4  && udp_rx_active);
 			
 endmodule			

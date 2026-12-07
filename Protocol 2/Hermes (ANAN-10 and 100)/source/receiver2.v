@@ -45,7 +45,7 @@ module receiver2(
 
 wire signed [21:0] cordic_outdata_I;
 wire signed [21:0] cordic_outdata_Q;
-reg [5:0] rate0, rate1;
+reg [6:0] rate0, rate1;
 
 //------------------------------------------------------------------------------
 //                               cordic
@@ -91,7 +91,7 @@ wire signed [23:0] cic_outdata_Q2;
 
 //I channel
 cic #(.STAGES(3), .MIN_DECIMATION(5), .MAX_DECIMATION(40), .IN_WIDTH(22), .OUT_WIDTH(18))
- cic_inst_I2(.reset(0),
+ cic_inst_I2(.reset(reset),
 				 .decimation(rate0),
 				 .clock(clock), 
 				 .in_strobe(1'b1),
@@ -102,7 +102,7 @@ cic #(.STAGES(3), .MIN_DECIMATION(5), .MAX_DECIMATION(40), .IN_WIDTH(22), .OUT_W
 				 
 //Q channel
 cic #(.STAGES(3), .MIN_DECIMATION(5), .MAX_DECIMATION(40), .IN_WIDTH(22), .OUT_WIDTH(18)) 
- cic_inst_Q2(.reset(0),
+ cic_inst_Q2(.reset(reset),
 				 .decimation(rate0),
 				 .clock(clock), 
 				 .in_strobe(1'b1),
@@ -118,7 +118,7 @@ wire signed [22:0] cic_outdata_Q1;
 
 
 cic #(.STAGES(11), .MIN_DECIMATION(8), .MAX_DECIMATION(32), .IN_WIDTH(18), .OUT_WIDTH(24)) 
- varcic_inst_I1(.reset(0),
+ varcic_inst_I1(.reset(reset),
 				 .decimation(rate1),
 				 .clock(clock), 
 				 .in_strobe(decimA_avail),
@@ -130,7 +130,7 @@ cic #(.STAGES(11), .MIN_DECIMATION(8), .MAX_DECIMATION(32), .IN_WIDTH(18), .OUT_
 
 //Q channel
 cic #(.STAGES(11), .MIN_DECIMATION(8), .MAX_DECIMATION(32), .IN_WIDTH(18), .OUT_WIDTH(24)) 
- varcic_inst_Q1(.reset(0),
+ varcic_inst_Q1(.reset(reset),
 				 .decimation(rate1),
 				 .clock(clock), 
 				 .in_strobe(decimA_avail),
@@ -141,7 +141,7 @@ cic #(.STAGES(11), .MIN_DECIMATION(8), .MAX_DECIMATION(32), .IN_WIDTH(18), .OUT_
 				 
 		
 // Polyphase decimate by 2 FIR Filter
-firX2R2 fir3 (0, clock, decimB_avail, decimB_real, decimB_imag, out_strobe, out_data_I, out_data_Q);
+firX2R2 fir3 (reset, clock, decimB_avail, decimB_real, decimB_imag, out_strobe, out_data_I, out_data_Q);
 
 
 endmodule

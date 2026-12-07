@@ -34,12 +34,13 @@ module sdr_receive(
 	input broadcast,
 	input erase_ACK,
 	input send_more_ACK,					// set when sdr_send has seen send_more request
+	input discovery_ACK,					// set when sdr_send has seen discovery_reply request
 	input [9:0] EPCS_wrused,
 	input [47:0] local_mac,
 	input [15:0] to_port,
 
 	// outputs
-	output discovery_reply,
+	output reg discovery_reply,
 	output reg seq_error,
 	output reg erase,					   	// set when we receive an EPCS16 erase command from PC 
 	output reg [31:0]num_blocks,			// holds number of blocks of 256 bytes that we will save in the EPCS16
@@ -94,7 +95,7 @@ begin
 						2: sequence_number[7:0]    <= udp_rx_data;
 						3: begin 
 								case (udp_rx_data)				// get command 
-									2: state <= ST_DISCOVERY;	// Discovery to any IP and Broadcast
+									2: state <= ST_DISCOVERY;								// allow Discovery to this address or broadcast 
 									3: if (broadcast)  state <= ST_SETIP; 
 									4: if (!broadcast) state <= ST_ERASE;
 									5: if (!broadcast) state <= ST_PROGRAM_FIFO;
@@ -107,9 +108,9 @@ begin
 				byte_no <= byte_no + 8'd1;  // byte_no will be 4 when we leave this state
 			end
 				
-		// wait for permission to send then exit 	
-		ST_DISCOVERY:  state <= ST_TX; 
-			
+
+		ST_DISCOVERY:  state <= ST_TX;   
+																			 
 		ST_SETIP: 
 			begin
 				case(byte_no)
@@ -155,6 +156,8 @@ begin
 		ST_TX:  if (!sending_sync) state <= ST_IDLE;
 		
 		ST_WAIT: if (!udp_rx_active) state <= ST_IDLE;						// command not for us so loop until it ends.
+
+		default: if (!udp_rx_active) state <= ST_IDLE;
 		
 	  endcase	
 	end
@@ -163,16 +166,14 @@ begin
 	
 end 
 
-	assign discovery_reply = (state == ST_DISCOVERY);
+//	assign discovery_reply = (state == ST_DISCOVERY);
    assign EPCS_FIFO_enable = (byte_cnt > 8 && byte_cnt < 265);   // enable 256 bytes to EPCS fifo
 	
 
 // Code to erase EPCS fifo. Needs separate state machine since above code only runs when udp_rx_active	
-// reg [2:0] EPCS_state;
-
-reg EPCS_state;	
+reg [2:0] EPCS_state;	
 reg [26:0]delay;
-always @ (posedge  rx_clock)
+always @ (posedge  rx_clock)  
 begin
 	case (EPCS_state)
 	0: begin
@@ -193,5 +194,30 @@ begin
 	endcase
 end
 	
+	
+// wait for acknowledgement that sdr_send has seen the discovery reply request. 
+// Needs separate state machine since udb Rx code only runs when udp_rx_active			
+reg [2:0] DISC_state;	
+reg [26:0]delay1;
+always @ (posedge rx_clock)  
+begin
+	case (DISC_state)
+	0: begin
+			if (state == ST_DISCOVERY) begin
+				discovery_reply <= 1'b1;
+				delay1 <= 27'd1;
+				DISC_state <= 	1;
+			end 
+		end 
+
+	1: begin 								
+			if (discovery_ACK | delay1 == 27'd0) begin  // time out ACK so we don't get stuck here. 
+				discovery_reply <= 1'b0;
+				DISC_state <= 0;
+			end
+			else delay1 <= delay1 + 27'd1;
+		end 
+	endcase
+end	
 
 endmodule

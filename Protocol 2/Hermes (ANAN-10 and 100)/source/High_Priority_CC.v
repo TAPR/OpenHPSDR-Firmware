@@ -98,7 +98,7 @@ module High_Priority_CC
 			);
 			
 parameter port = 16'd1027;	
-parameter NR = 8;		
+parameter NR;
 
 localparam 
 				IDLE = 1'd0,
@@ -111,11 +111,8 @@ reg state;
 
 reg [31:0]temp_Rx_frequency0;
 reg [31:0]temp_Rx_frequency1;
-reg [31:0]temp_Rx_frequency2;
-reg [31:0]temp_Rx_frequency3;
-reg [31:0]temp_Rx_frequency4;
-reg [31:0]temp_Rx_frequency5;
-reg [31:0]temp_Rx_frequency6;
+//reg [31:0]temp_Rx_frequency2;
+//reg [31:0]temp_Rx_frequency3;
 
 reg [31:0]temp_Alex_data;
 
@@ -177,32 +174,17 @@ begin
 						  14: temp_Rx_frequency1 [23:16] <= udp_rx_data;
 						  15: temp_Rx_frequency1 [15:8]  <= udp_rx_data;
 						  16: temp_Rx_frequency1 [7:0]   <= udp_rx_data; 
-						  
-//						  17: temp_Rx_frequency2 [31:24] <= udp_rx_data; 					  
-//						  18: temp_Rx_frequency2 [23:16] <= udp_rx_data;
-//						  19: temp_Rx_frequency2 [15:8]  <= udp_rx_data;
-//						  20: temp_Rx_frequency2 [7:0]   <= udp_rx_data; 				  
-//
-//						  21: temp_Rx_frequency3 [31:24] <= udp_rx_data; 
-//						  22: temp_Rx_frequency3 [23:16] <= udp_rx_data;
-//						  23: temp_Rx_frequency3 [15:8]  <= udp_rx_data;
-//						  24: temp_Rx_frequency3 [7:0]   <= udp_rx_data; 
-//						 
-//						  25: temp_Rx_frequency4 [31:24] <= udp_rx_data; 
-//						  26: temp_Rx_frequency4 [23:16] <= udp_rx_data;
-//						  27: temp_Rx_frequency4 [15:8]  <= udp_rx_data;
-//						  28: temp_Rx_frequency4 [7:0]   <= udp_rx_data; 
-//	
-//						  29: temp_Rx_frequency5 [31:24] <= udp_rx_data; 
-//						  30: temp_Rx_frequency5 [23:16] <= udp_rx_data;
-//						  31: temp_Rx_frequency5 [15:8]  <= udp_rx_data;
-//						  32: temp_Rx_frequency5 [7:0]   <= udp_rx_data; 	
-//
-//						  33: temp_Rx_frequency6 [31:24] <= udp_rx_data; 
-//						  34: temp_Rx_frequency6 [23:16] <= udp_rx_data;
-//						  35: temp_Rx_frequency6 [15:8]  <= udp_rx_data;
-//						  36: temp_Rx_frequency6 [7:0]   <= udp_rx_data; 						  
-//	
+/*						  
+						  17: temp_Rx_frequency2 [31:24] <= udp_rx_data; 					  
+						  18: temp_Rx_frequency2 [23:16] <= udp_rx_data;
+						  19: temp_Rx_frequency2 [15:8]  <= udp_rx_data;
+						  20: temp_Rx_frequency2 [7:0]   <= udp_rx_data; 				  
+
+						  21: temp_Rx_frequency3 [31:24] <= udp_rx_data; 
+						  22: temp_Rx_frequency3 [23:16] <= udp_rx_data;
+						  23: temp_Rx_frequency3 [15:8]  <= udp_rx_data;
+						  24: temp_Rx_frequency3 [7:0]   <= udp_rx_data; 
+*/
 						 329:	Tx0_frequency [31:24]  <= udp_rx_data;
 						 330:	Tx0_frequency [23:16]  <= udp_rx_data;					
 						 331:	Tx0_frequency [15:8]   <= udp_rx_data;
@@ -215,9 +197,6 @@ begin
 								Rx_frequency[1] <= temp_Rx_frequency1;
 //								Rx_frequency[2] <= temp_Rx_frequency2;					
 //								Rx_frequency[3] <= temp_Rx_frequency3;		
-//								Rx_frequency[4] <= temp_Rx_frequency4;
-//								Rx_frequency[5] <= temp_Rx_frequency5;
-//								Rx_frequency[6] <= temp_Rx_frequency6;
 								end
 		
 						1401:	Open_Collector 		  <=  udp_rx_data;
