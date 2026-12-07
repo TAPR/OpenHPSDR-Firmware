@@ -208,6 +208,13 @@
 		 Feb   6  - Simon reports that DDC data stops at times. Try adding addtional bit to Rx FIFO contents register so it does not
 						indicate empty when actually full. 
 					 - Saved as today's date and released to Simon for testing.
+ 2019  Apr  26  - Project file from Github 10E directory.  Doug reports port 1025 High Priority packets 
+						(hardware to PC) have the wrong data size. The payload should be 60 bytes and firmware 10.2 is sending a payload of 64 bytes.
+						Fixed error, changed sdr_send.v to send correct number of bytes.
+					 - Updated release to v10.3
+				27  - Added features from OrionII sdr_send.v that prevents hang plus default: & phy_ready.
+				
+
 					
 
 						
@@ -355,7 +362,7 @@ parameter M_TPD   = 4;
 parameter IF_TPD  = 2;
 
 localparam board_type = 8'h02;		  	// 00 for Metis, 01 for Hermes, 02 for ANAN-10E, 03 for Angelia, and 05 for Orion
-parameter  Hermes10E_version = 8'd102;	// FPGA code version
+parameter  Hermes10E_version = 8'd103;	// FPGA code version
 parameter  protocol_version = 8'd31;	// openHPSDR protocol version implemented
 
 //--------------------------------------------------------------
@@ -1455,8 +1462,8 @@ CC_encoder #(50, NR) CC_encoder_inst (				// 50mS update rate, 10mS when TX_acti
 					.User_ADC1 ({4'b0,AIN4}),
 					.User_ADC2 (16'b0),
 					.User_IO ({3'b0, IO4}),
-					.empty(almost_empty),
-					.full(almost_full),					
+				//	.empty(almost_empty),
+				//	.full(almost_full),					
 							
 					//	outputs
 					.CC_data (CC_data),

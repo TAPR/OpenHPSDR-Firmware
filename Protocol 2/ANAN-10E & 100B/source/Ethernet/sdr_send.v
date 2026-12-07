@@ -119,11 +119,21 @@ reg send_response = 0;
 reg [$clog2(NR):0]i,j,k;
 
 
+reg [28:0] stuck_cnt = 29'd0;
 wire [7:0] number_Rx = NR;
 wire [31:0] clock_frequency = master_clock;
 
 always @(posedge tx_clock) 
   begin
+  if ((state > IDLE) && !run) begin				// prevents code getting stuck when run not active
+      if (stuck_cnt < 29'd250000000)
+          stuck_cnt <= stuck_cnt + 29'b1;
+      else begin
+          state <= IDLE;
+          stuck_cnt <= 29'd0;
+      end
+  end
+
   case (state)
 		IDLE: 
 			begin
@@ -151,90 +161,7 @@ always @(posedge tx_clock)
 				
 				else if (run && mic_fifo_ready) state <= MIC_SEND;
 				
-				else if (run && wideband & (sp_data_ready)) state <= WIDEBAND;  // do for first WB packet
-
-			
-//				else if (run && fifo_ready[0] ) begin
-//						begin
-//							udp_tx_length <= tx_length[0]; 				//PC_LENGTH + (samples_per_frame[k] * 16'd6) + 12;			
-//							port_ID <= 8'd11;									// set from_port to base + j i.e. 1035 + j
-//							Rx_sequence_number[0] <= Rx_sequence_number[0] + 1'd1;
-//							select <= 0;
-//							samples_frame <= samples_per_frame[0];
-//							state <= RX_SEND;
-//						end
-//				end				
-//				
-//				else if (run && fifo_ready[1] ) begin
-//						begin
-//							udp_tx_length <= tx_length[1]; 				//PC_LENGTH + (samples_per_frame[k] * 16'd6) + 12;			
-//							port_ID <= 8'd12;									// set from_port to base + j i.e. 1035 + j
-//							Rx_sequence_number[1] <= Rx_sequence_number[1] + 1'd1;
-//							select <= 1;
-//							samples_frame <= samples_per_frame[1];
-//							state <= RX_SEND;
-//						end
-//				end				
-//				
-//				
-//				else if (run && fifo_ready[2] ) begin
-//						begin
-//							udp_tx_length <= tx_length[2]; 				//PC_LENGTH + (samples_per_frame[k] * 16'd6) + 12;			
-//							port_ID <= 8'd13;									// set from_port to base + j i.e. 1035 + j
-//							Rx_sequence_number[2] <= Rx_sequence_number[2] + 1'd1;
-//							select <= 2;
-//							samples_frame <= samples_per_frame[2];
-//							state <= RX_SEND;
-//						end
-//				end
-//
-//				
-//				else if (run && fifo_ready[3] ) begin
-//						begin
-//							udp_tx_length <= tx_length[3]; 				//PC_LENGTH + (samples_per_frame[k] * 16'd6) + 12;			
-//							port_ID <= 8'd14;									// set from_port to base + j i.e. 1035 + j
-//							Rx_sequence_number[3] <= Rx_sequence_number[3] + 1'd1;
-//							select <= 3;
-//							samples_frame <= samples_per_frame[3];
-//							state <= RX_SEND;
-//						end
-//				end
-//
-//				
-//				else if (run && fifo_ready[4] ) begin
-//						begin
-//							udp_tx_length <= tx_length[4]; 				//PC_LENGTH + (samples_per_frame[k] * 16'd6) + 12;			
-//							port_ID <= 8'd15;									// set from_port to base + j i.e. 1035 + j
-//							Rx_sequence_number[4] <= Rx_sequence_number[4] + 1'd1;
-//							select <= 4;
-//							samples_frame <= samples_per_frame[4];
-//							state <= RX_SEND;
-//						end
-//				end		
-//		
-//				
-//				else if (run && fifo_ready[5] ) begin
-//						begin
-//							udp_tx_length <= tx_length[5]; 				//PC_LENGTH + (samples_per_frame[k] * 16'd6) + 12;			
-//							port_ID <= 8'd16;									// set from_port to base + j i.e. 1035 + j
-//							Rx_sequence_number[5] <= Rx_sequence_number[5] + 1'd1;
-//							select <= 5;
-//							samples_frame <= samples_per_frame[5];
-//							state <= RX_SEND;
-//						end
-//				end
-//		
-//				
-//				else if (run && fifo_ready[6] ) begin
-//						begin
-//							udp_tx_length <= tx_length[6]; 				//PC_LENGTH + (samples_per_frame[k] * 16'd6) + 12;			
-//							port_ID <= 8'd17;									// set from_port to base + j i.e. 1035 + j
-//							Rx_sequence_number[6] <= Rx_sequence_number[6] + 1'd1;
-//							select <= 6;
-//							samples_frame <= samples_per_frame[6];
-//							state <= RX_SEND;
-//						end
-//				end		
+				else if (run && wideband && sp_data_ready) state <= WIDEBAND;  // do for first WB packet
 				
 				else if (run)				
 				begin 				
@@ -283,7 +210,7 @@ always @(posedge tx_clock)
 			
 		CC_SEND:
 			begin 
-				udp_tx_length <= 16'd60 + PC_LENGTH;				
+				udp_tx_length <= 16'd56 + PC_LENGTH;				
 				udp_tx_request <= 1'b1;	
 				port_ID <= 8'd1;								// set from_port to base + 1 i.e. 1025
 				CC_ack <= 1'b1;								// ACK we have seen the request 
@@ -304,7 +231,7 @@ always @(posedge tx_clock)
 					 2: tx_data <= CC_seq_number[7:0];
 					endcase
 				
-				if (byte_no > 2 && byte_no < 59) tx_data <=  CC_data[byte_no - 3];
+				if (byte_no > 2) tx_data <=  CC_data[byte_no - 3];
 				byte_no <= byte_no + 11'd1;
 			  end 
 		   end
@@ -468,6 +395,8 @@ always @(posedge tx_clock)
 				else state <= IDLE; 		// all data sent so return to start
 			end 
 
+		default: state <= IDLE;
+
 					
 		endcase
 	end 	
@@ -476,8 +405,11 @@ always @(posedge tx_clock)
 	// tx_data needs to be available before udp_tx_active received
 	assign udp_tx_data = send_response  ? response_shift_reg[RES_H_BIT -: 8] :  tx_data;
 	
-	assign phy_ready = (fifo_ready[0] == 0  &&  (state != RX_SEND || state != RX_SEND_2));
-	  
+	// need to know when we can switch from normal to multiplexed mode for PS and Diversity modes.
+	// Phy should not be ready sending or have data pending. 
+	
+	assign phy_ready = (state != RX_SEND && state != RX_SEND_2  && !fifo_ready[0]);
+	
 endmodule
 
 	
