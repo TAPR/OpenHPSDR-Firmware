@@ -42,6 +42,7 @@ create_clock -name {C122_clk} -period 8.138 -waveform { 0.000 4.069 } [get_ports
 create_clock -name {_10MHZ} -period 100.000 -waveform { 0.000 50.000 } [get_ports {_10MHZ}]
 create_clock -name I2C:I2C_inst|deglitch:deglitch_scl|out -period 5000 I2C:I2C_inst|deglitch:deglitch_scl|out
 create_clock -name I2C:I2C_inst|deglitch:deglitch_sda|out -period 5000 I2C:I2C_inst|deglitch:deglitch_sda|out
+create_clock -name {C22} -period 5208.33 [get_ports {C22}]
 
 derive_pll_clocks
 

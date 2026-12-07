@@ -157,7 +157,7 @@ wire   source_122MHZ;   // Set when internal 122.88MHz source is used and sent t
 assign CMODE    = 1'b0; // Set to 0 for I2C mode
 assign nCS      = 1'b1; // I2C address of TLV320 is 0x1B
 
-localparam SERIAL = 8'd40;  // software version serial number = 4.0
+localparam SERIAL = 8'd41;  // software version serial number = 4.0
 
 localparam C122_TPD = 1.3;
 
@@ -401,7 +401,7 @@ end
 wire       IQ_rdy;
 reg        IQ_ack, do_ack;
 
-NWire_rcv #(.OSL(48), .OSW(1), .ICLK_FREQ(122000000), .XCLK_FREQ(192000), .SLOWEST_FREQ(10000))
+NWire_rcv #(.OSL(48), .OSW(1), .ICLK_FREQ(122880000), .XCLK_FREQ(192000), .SLOWEST_FREQ(10000))
      IPWM (.irst(C122_rst), .iclk(C122_clk), .xrst(C122_rst), .xclk(clk192),
             .xrcv_rdy(IQ_rdy), .xrcv_ack(IQ_ack), .xrcv_data(IQ_sync_data),
             .din(C19));
@@ -539,7 +539,7 @@ end
 	
 */
 
-wire   [96:0] rcv_data;				
+wire   [101:0] rcv_data;				
 wire          rcv_rdy;
 
 // get necessary C & C data
@@ -577,11 +577,11 @@ begin
 end
 
 /*
-        <[96]sync0><[95]merc1_2_pres><[94:93]sampling_rate><[92]PTT><[91:89]address><[88:57]frequency><[56:54]clock_source>
+        <[101:97]Attn_Ctrl><[96]sync0><[95]merc1_2_pres><[94:93]sampling_rate><[92]PTT><[91:89]address><[88:57]frequency><[56:54]clock_source>
         <[53:47]OC><[46:15]Alex_data><[14]DITHER><[13]RAND><[12:5]Drive_Level><[4]Alex_enable><[3:2]RxN_preamps><[1:0]adc2>
 */
 
-NWire_rcv  #(.OSL(97), .OSW(1), .ICLK_FREQ(122880000), .XCLK_FREQ(122880000), .SLOWEST_FREQ(10000)) 
+NWire_rcv  #(.OSL(102), .OSW(1), .ICLK_FREQ(122880000), .XCLK_FREQ(122880000), .SLOWEST_FREQ(10000)) 
       CCrcv (.irst(C122_rst), .iclk(C122_clk), .xrst(C122_rst), .xclk(C122_clk),
              .xrcv_data(rcv_data), .xrcv_rdy(rcv_rdy), .xrcv_ack(rcv_rdy), .din(CC));
 
