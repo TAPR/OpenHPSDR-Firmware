@@ -157,13 +157,13 @@ set_global_assignment -name SEARCH_PATH common/ -tag from_archive
 set_global_assignment -name SEARCH_PATH nco/ -tag from_archive
 set_location_assignment PIN_69 -to SCL
 set_location_assignment PIN_65 -to SDA
-set_location_assignment PIN_119 -to MDOUT[9]
-set_location_assignment PIN_126 -to MDOUT[8]
-set_location_assignment PIN_128 -to MDOUT[7]
+set_location_assignment PIN_126 -to MDOUT[9]
+set_location_assignment PIN_128 -to MDOUT[8]
+set_location_assignment PIN_107 -to MDOUT[7]
 set_location_assignment PIN_83 -to MDOUT[6]
 set_location_assignment PIN_87 -to MDOUT[5]
 set_location_assignment PIN_103 -to MDOUT[4]
-set_location_assignment PIN_107 -to MDOUT[3]
+set_location_assignment PIN_119 -to MDOUT[3]
 set_location_assignment PIN_109 -to MDOUT[2]
 set_location_assignment PIN_111 -to MDOUT[1]
 set_location_assignment PIN_117 -to MDOUT[0]
@@ -269,6 +269,9 @@ set_global_assignment -name ALM_REGISTER_PACKING_EFFORT HIGH
 
 
 set_global_assignment -name QIP_FILE C61_PLL.qip
+
+
+
 
 
 

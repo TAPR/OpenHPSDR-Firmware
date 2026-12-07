@@ -141,7 +141,7 @@ output wire        A12;            // Mercury spectrum data
 input  wire        C21;            // trigger signal from Ozy to get spectrum data
 output wire        C23;            // M_LR_sync - see LRAudio NWire_xmit interface in Ozy
 input  wire        C24;            // M_LR_data (Rx audio) from Atlas bus
-output wire  [9:0] MDOUT;          // I/Q out to Atlas bus on A5,A7,A8,A9,A10,A14,A15,A2,A3,A4  
+output wire  [9:0] MDOUT;          // I/Q out to Atlas bus on A5,A7,A8,A3,A10,A14,A15,A2,A9,A4  
 output wire        CDIN;           // Rx audio out to TLV320
 output wire        TLV320_BCLK;    // 3.072MHz BCLK for TLV320
 output wire        TLV320_LRCIN;   // 48KHz L/R clock for TLV320
@@ -184,7 +184,7 @@ input  wire        SCL;				  // i2c SCL bus line, Atlas A20, FPGA pin 69
 
 parameter C122_TPD = 2.1;
 
-localparam SERIAL = 8'd01;  // software version serial number
+localparam SERIAL = 8'd02;  // software version serial number
 
 reg  [15:0] temp_ADC;
 reg         data_ready;     // set at end of decimation
