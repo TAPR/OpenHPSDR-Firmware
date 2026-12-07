@@ -56,8 +56,8 @@ module phy_cfg(
 wire [15:0] values [8:0];
 assign values[8] = {6'b0, allow_1Gbit, 9'b0};
 assign values[7] = 16'h8104;
-//assign values[6] = {8'h40, 8'h77};  //rx and tx clock delay, in 0.12 ns units to reg 104h, changed 25 Sept
-assign values[6] = {rxc, rxctl, txc, txctl};  //rx and tx clock delay, in 0.12 ns units to reg 104h, changed 25 Sept
+assign values[6] = {8'h40, 8'h77};  //rx and tx clock delay, in 0.12 ns units to reg 104h, changed 25 Sept
+//assign values[6] = {rxc, rxctl, txc, txctl};  //rx and tx clock delay, in 0.12 ns units to reg 104h, changed 25 Sept
 assign values[5] = 16'h8105;
 assign values[4] = 16'h0000;			// no Rx pad skews, reg 105h		
 assign values[3] = 16'h8106;
@@ -80,11 +80,11 @@ assign addresses[0] = 31;
 
 reg [3:0] word_no; 
 
-reg [3:0] rxc = 4'h4;
-reg [3:0] rxctl = 4'h0;
-reg [3:0] txc = 4'h7;
-reg [3:0] txctl = 4'h7;
-reg last_oc = 0;  
+//reg [3:0] rxc = 4'h4;
+//reg [3:0] rxctl = 4'h0;
+//reg [3:0] txc = 4'h7;
+//reg [3:0] txctl = 4'h7;
+//reg last_oc = 0;  
 
 //-----------------------------------------------------------------------------
 //                            state machine
@@ -106,6 +106,7 @@ reg state = READING;
 
 always @(posedge clock)  
   begin
+/* using the OC bits to play with the phy skew values
   if (last_oc != oc[1]) begin
 	if (oc[1]) begin
 		if (oc[3:2] == 2'b00) begin
@@ -130,6 +131,11 @@ always @(posedge clock)
     rxctl <= 4'h0;
     txc <= 4'h7;
     txctl <= 4'h7;
+    init_required <= 1;
+  end
+*/  
+
+  if (init_request || (allow_1Gbit != last_allow_1Gbit)) begin
     init_required <= 1;
   end
 

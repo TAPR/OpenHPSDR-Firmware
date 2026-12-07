@@ -432,6 +432,9 @@
 					- released as 11.7 and archived as before. 
 
 2018	Apr  4  - (N1GP) Merged changes from Orion_MkII protocol 2
+					- changed FW version number to v1.2
+2018	Dec  7  - (N1GP) Removed some conditional logic for setting Phy Rx/Tx timing skews
+					- changed FW version number to v1.3
  
 */
 
