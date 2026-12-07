@@ -31,13 +31,13 @@ module Metis (
 		   
 // Atlas Bus
 
-input	wire	 ATLAS_A4;  // MDOUT[9], pin 118
-input	wire	 ATLAS_A3;  // MDOUT[8], pin 127
-input	wire	 ATLAS_A2;  // MDOUT[7], pin 131
+input	wire	 ATLAS_A3;  // MDOUT[9], pin 127
+input	wire	 ATLAS_A2;  // MDOUT[8], pin 131
+input	wire	 ATLAS_A9;  // MDOUT[7], pin 100
 input	wire	 ATLAS_A15; // MDOUT[6], pin 80
 input	wire	 ATLAS_A14; // MDOUT[5], pin 82
 input	wire	 ATLAS_A10; // MDOUT[4], pin 98
-input	wire	 ATLAS_A9;  // MDOUT[3], pin 100
+input	wire	 ATLAS_A4;  // MDOUT[3], pin 118
 input	wire	 ATLAS_A8;  // MDOUT[2], pin 106
 input	wire	 ATLAS_A7;  // MDOUT[1], pin 110
 input	wire	 ATLAS_A5;  // MDOUT[0], pin 114
@@ -135,7 +135,7 @@ parameter M_TPD   = 4;
 parameter IF_TPD  = 2;
 
 localparam board_type = 8'h00;		  	// 00 for Metis, 01 for Hermes, 02 for ANAN-10E, 03 for Angelia, and 05 for Orion
-parameter  Metis_version = 8'd50;	// FPGA code version
+parameter  Metis_version = 8'd51;	// FPGA code version
 parameter  beta_version = 8'd0;	// Should be 0 for official release
 parameter  protocol_version = 8'd39;	// openHPSDR protocol version implemented
 
@@ -147,7 +147,7 @@ localparam SP_FIFO_SZ  = 1024; 		// 16 by 1024 deep SP FIFO
 
 wire [9:0] MDOUT;      			// I&Q data from Mercury 
 //assign MDOUT = {ATLAS_A4,ATLAS_A3,ATLAS_A2,ATLAS_A15,ATLAS_A14,ATLAS_A10,ATLAS_A9,ATLAS_A8,ATLAS_A7,ATLAS_A5};
-assign MDOUT = {ATLAS_A4,ATLAS_A9,ATLAS_A2,ATLAS_A15,ATLAS_A14,ATLAS_A10,ATLAS_A3,ATLAS_A8,ATLAS_A7,ATLAS_A5};
+assign MDOUT = {ATLAS_A3,ATLAS_A2,ATLAS_A9,ATLAS_A15,ATLAS_A14,ATLAS_A10,ATLAS_A4,ATLAS_A8,ATLAS_A7,ATLAS_A5};
 //6,9 assign MDOUT = {ATLAS_A4,ATLAS_A14,ATLAS_A2,ATLAS_A15,ATLAS_A3,ATLAS_A10,ATLAS_A9,ATLAS_A8,ATLAS_A7,ATLAS_A5};
 assign ATLAS_C2 = 1'b0;
 
