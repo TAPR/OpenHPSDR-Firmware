@@ -21,7 +21,7 @@
 
 // 2013 Jan 26	- Modified to accept decimation values from 1-40. VK6APH 
 
-module cic(reset, decimation, clock, in_strobe,  out_strobe, in_data, out_data );
+module cic(reset, decimation, clock, in_strobe,  out_strobe, in_data, out_data);
 
   //design parameters
   parameter STAGES = 5; //  Sections of both Comb and Integrate
@@ -87,6 +87,12 @@ always @(posedge clock) begin
 	integer index;
 
 	//  Integrators
+	if (reset) begin 
+			for(index = 1; index < STAGES + 1; index = index + 1) begin
+			integrator_data[index] <= 0;
+		end
+	end 
+	else	
 	if(in_strobe) begin
 		integrator_data[1] <= integrator_data[1] + in_data;
 		for(index = 1; index < STAGES; index = index + 1) begin
@@ -95,6 +101,12 @@ always @(posedge clock) begin
 	end
 
 	// Combs
+	if(reset) begin
+			for(index = 1; index < STAGES + 1; index = index + 1) begin
+			comb_data[index]  <= 0;	
+			end
+	end
+	else	
 	if(out_strobe) begin
 		comb_data[1] <= integrator_data[STAGES] - comb_last[0];
 		comb_last[0] <= integrator_data[STAGES];

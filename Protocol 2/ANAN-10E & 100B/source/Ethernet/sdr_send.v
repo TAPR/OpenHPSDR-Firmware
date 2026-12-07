@@ -222,7 +222,6 @@ always @(posedge tx_clock)
 
 		CC_SEND_2:
 			begin	
-			  CC_ack <= 1'b0;
 			  if (byte_no < udp_tx_length) begin    	
 				if (udp_tx_active) begin
 					case (byte_no)

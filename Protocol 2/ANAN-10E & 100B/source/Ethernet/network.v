@@ -51,9 +51,9 @@ module network (
   output [4:0] network_state,  
   output [7:0] network_status,
   output static_ip_assigned,
-  output dhcp_timeout,
-  output dhcp_success,
-  output dhcp_failed,
+//  output dhcp_timeout,
+//  output dhcp_success,
+//  output dhcp_failed,
  // output icmp_rx_enable,  // *** test for ping bug
 
   //hardware pins
@@ -74,9 +74,7 @@ module network (
   output SCK,                  
   output SI,                   
   input  SO,                   
-  output CS,
-
-  input MODE2
+  output CS
   );
 
 
@@ -86,7 +84,7 @@ wire clock_2_5MHz;
 wire [1:0] phy_speed;
 wire phy_duplex;
 wire phy_connected = phy_duplex && (phy_speed[1] != phy_speed[0]); 
-assign dhcp_timeout = (dhcp_timer == 0);
+//assign dhcp_timeout = (dhcp_timer == 0);
 
 
 //-----------------------------------------------------------------------------
@@ -115,9 +113,9 @@ localparam
 
 reg [3:0] state = ST_START;
 reg [21:0] settle_cnt;
-reg [23:0] dhcp_timer;
-reg dhcp_tx_enable;
-reg [37:0] dhcp_renew_timer;  // holds number of seconds before DHCP IP address must be renewed
+//reg [23:0] dhcp_timer;
+//reg dhcp_tx_enable;
+//reg [37:0] dhcp_renew_timer;  // holds number of seconds before DHCP IP address must be renewed
 
 
 
@@ -147,7 +145,7 @@ always @(negedge clock_2_5MHz)
         if (eeprom_ready) 
           begin
 			 local_ip <= static_ip; 
-			 dhcp_timer <= 24'd12_500_000;	// set dhcp time out to 5 seconds  
+			 //dhcp_timer <= 24'd12_500_000;	// set dhcp time out to 5 seconds  
           state <= ST_PHY_INIT;
           end
     
@@ -169,14 +167,15 @@ always @(negedge clock_2_5MHz)
         //when network has settled, get ip address, if static IP assigned then use it else try DHCP
         if (settle_cnt == 0) begin 
 			  if (static_ip_assigned) state <= ST_RUNNING; 
-			  else begin 
-				local_ip <= 32'h00_00_00_00;				// needs to be 0.0.0.0 for DHCP
-				state <= ST_DHCP_REQUEST;
-			  end 
+			  //else begin 
+			//	local_ip <= 32'h00_00_00_00;				// needs to be 0.0.0.0 for DHCP
+			//	state <= ST_DHCP_REQUEST;
+			 // end 
 		  end 
         settle_cnt <= settle_cnt - 22'b1;          //no time out yet, count down 
         end      
-        
+
+`ifdef DONTDO
       // send dhcp request
       ST_DHCP_REQUEST:
 		  begin 
@@ -217,7 +216,8 @@ always @(negedge clock_2_5MHz)
 				else 
 					dhcp_renew_timer <= dhcp_renew_timer - 38'd1;
 		  end
-		  
+`endif
+
       // static or APIPA ip address obtained
       ST_RUNNING: dhcp_enable <= 1'b0;	  // disable dhcp receive
      
@@ -248,7 +248,6 @@ eeprom eeprom_inst(
 phy_cfg phy_cfg_inst(
   .clock(clock_2_5MHz),  
   .init_request(state == ST_PHY_INIT),  
-  .allow_1Gbit(MODE2),  
   .speed(phy_speed),
   .duplex(phy_duplex),
   .mdio_pin(PHY_MDIO),
@@ -356,7 +355,8 @@ wire [15:0]local_port				    = tx_is_dhcp ? 16'd68 		           : 16'd1024;
 wire [15:0]dhcp_udp_destination_port = tx_is_dhcp ? dhcp_destination_port : udp_destination_port_sync; 
 wire dhcp_rx_active;
 wire mac_rx_active; 
-  
+
+assign rx_clock = PHY_RX_CLOCK; // 1000T speed only
 
 always @(posedge tx_clock)  
   if (rgmii_tx_active) 

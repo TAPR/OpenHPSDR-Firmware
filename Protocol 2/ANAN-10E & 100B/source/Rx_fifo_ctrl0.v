@@ -68,110 +68,117 @@ module Rx_fifo_ctrl0(
 	output reg fifo_clear
 	);
 	
-parameter NR = 7;	
-	
+parameter NR;
+
+reg [23:0] tmp_data_in_Q;
+reg [23:0] tmp_data_in_I;
+reg [23:0] tmp2_data_in_Q;
+reg [23:0] tmp2_data_in_I;
+reg [7:0]tmpSync = 0;
 reg [4:0]state;
-reg test; 
-reg [7:0] Rx_count = 0;						// counts number of receivers checked
-reg [$clog2(NR):0] select_Rx;  		   // Selects which sync or multiplexed receivers data to send.
-reg [7:0]previous_Sync;
 	
 always @ (posedge clock)
 begin 
 
-if (reset) wrenable <= 0;	
+if (reset) begin
+	state <= 0;	
+	wrenable <= 0;	
+end
 
 else begin 
 	case(state)
 	
 	0: begin 
 		fifo_clear <= 1'b0;
-		select_Rx <= Rx_number; 				// set initial Rx data to send
-		state <= 1;
-		end 
+		if (fifo_full) state <= 14;
+		else state <= 1;
+	   end 
 	
 	1:	begin
-			if (fifo_full) state <= 14; 		// clear fifo, will need to do this if code has been idle
-			else if(Sync == 8'b1) begin 
-				if (spd_rdy /*&& spd_rdy2 */) begin 
-					wrenable <= 1'b1;
-					data_out <= Sync_data_in_I[23:16];
-					state <= 2;
-				end 
+			if (Sync != tmpSync) begin
+				tmpSync <= Sync;
+				if (Sync != 0) state <= 14;
+				//state <= 14;
 			end
-			else if (spd_rdy) begin 
+			else begin
+				if (spd_rdy) begin
 					wrenable <= 1'b1;
+					tmp_data_in_I[23:0] <= Sync_data_in_I[23:0];
+					tmp_data_in_Q[23:0] <= Sync_data_in_Q[23:0];
 					data_out <= Sync_data_in_I[23:16];
 					state <= 2;
+				end
 			end
 		end 
 		
 	2:	begin
-		data_out <= Sync_data_in_I[15:8];
+		data_out <= tmp_data_in_I[15:8];
 		state <= 3;
 		end		
 		
 	3:	begin
-		data_out <= Sync_data_in_I[7:0];
+		data_out <= tmp_data_in_I[7:0];
 		state <= 4;
 		end
 		
 	4:	begin
-		data_out <= Sync_data_in_Q[23:16];
+		data_out <= tmp_data_in_Q[23:16];
 		state <= 5;
 		end
 
 	5:	begin
-		data_out <= Sync_data_in_Q[15:8];
+		data_out <= tmp_data_in_Q[15:8];
 		state <= 6;
 		end	
 		
 	6:	begin
-		data_out <= Sync_data_in_Q[7:0];
+		data_out <= tmp_data_in_Q[7:0];
 		state <= 7;
 		end	
 		
 	// base receiver 	data sent so stop sending to FIFO until we see if sync or mux data required.
-	7: begin 
-		 if (Sync == 0) begin
-				wrenable <= 0; 
-				state <= 13; 				
+	7:	begin 
+		 if (tmpSync == 0) begin
+			wrenable <= 0; 
+			if (!spd_rdy) state <= 1;
 		 end 
 		 else begin 
-				data_out <= data_in_I[23:16];
-				state <= 8;
+			tmp2_data_in_I[23:0] <= data_in_I[23:0];
+			tmp2_data_in_Q[23:0] <= data_in_Q[23:0];
+			data_out <= data_in_I[23:16];
+			state <= 8;
 		 end 
-		end 
+		end
 		
 	8:	begin
-		data_out <= data_in_I[15:8];
+		data_out <= tmp2_data_in_I[15:8];
 		state <= 9;
 		end		
 		
 	9:	begin
-		data_out <= data_in_I[7:0];
+		data_out <= tmp2_data_in_I[7:0];
 		state <= 10;
 		end
 		
 	10:	begin
-		data_out <= data_in_Q[23:16];
+		data_out <= tmp2_data_in_Q[23:16];
 		state <= 11;
 		end
 
 	11:	begin
-		data_out <= data_in_Q[15:8];
+		data_out <= tmp2_data_in_Q[15:8];
 		state <= 12;
 		end	
 		
 	12:	begin
-		data_out <= data_in_Q[7:0];
+		data_out <= tmp2_data_in_Q[7:0];
 		state <= 13;
 		end
 		
 	13: 	begin 		
 			wrenable <= 0; 
-			if (!spd_rdy) state <= 0;	// wait for spd_rdy to drop then continue
-			end  
+			if (!spd_rdy2) state <= 1;
+		end  
 		
   14: begin
 		fifo_clear <= 1'b1;

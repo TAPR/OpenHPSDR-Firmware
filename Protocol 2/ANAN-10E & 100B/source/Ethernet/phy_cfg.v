@@ -26,7 +26,7 @@
 
 
 //-----------------------------------------------------------------------------
-// initialize the PHY device on startup and when allow_1Gbit changes
+// initialize the PHY device on startup
 // by writing config data to its MDIO registers; 
 // continuously read PHY status from the MDIO registers
 //-----------------------------------------------------------------------------
@@ -35,7 +35,6 @@ module phy_cfg(
   //input
   input clock,        //2.5 MHZ
   input init_request,
-  input allow_1Gbit,  //speed selection jumper: open 
   
   //output
   output reg [1:0] speed,
@@ -53,7 +52,7 @@ module phy_cfg(
 
 //mdio register values
 wire [15:0] values [8:0];
-assign values[8] = {6'b0, allow_1Gbit, 9'b0};
+assign values[8] = 16'h0200;
 assign values[7] = 16'h8104;
 assign values[6] = {8'h60, 8'hFF};  //rx and tx clock delay, in 0.12 ns units to reg 104h  // was F0/c0 E ok D stops C OK 
 assign values[5] = 16'h8105;
@@ -88,8 +87,7 @@ reg [3:0] word_no;
 //-----------------------------------------------------------------------------
 
 //phy initialization required 
-//if allow_1Gbit input has changed or init_request input was raised
-reg last_allow_1Gbit, init_required;
+reg init_required;
 
 wire ready;
 wire [15:0] rd_data;
@@ -103,7 +101,7 @@ reg state = READING;
 
 always @(posedge clock)  
   begin
-  if (init_request || (allow_1Gbit != last_allow_1Gbit)) 
+  if (init_request)
     init_required <= 1;
   
   if (ready)
@@ -117,7 +115,6 @@ always @(posedge clock)
           begin
           wr_request <= 1;
           word_no <= 8;
-          last_allow_1Gbit <= allow_1Gbit;
           state  <= WRITING;
           init_required <= 0;
           end

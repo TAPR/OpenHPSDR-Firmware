@@ -116,14 +116,14 @@ module Rx_specific_CC
 				output  reg  [7:0] EnableRx0_7,
 				output  reg [15:0] RxSampleRate[0:NR-1],
 				output  reg  [7:0] RxADC[0:NR-1],
-//				output  reg  [7:0] SyncRx[0:NR-1],
+				output  reg  [7:0] SyncRx[0:NR-1],
 				output  reg  [7:0] Mux,
 				output  reg  Rx_data_ready,
-				output       HW_reset
+				output    HW_reset
 			);
 			
 parameter port = 16'd1025;	
-parameter NR = 8;		
+parameter NR;
 			
 localparam 
 				IDLE = 1'd0,
@@ -131,9 +131,7 @@ localparam
 			
 reg [31:0] CC_sequence_number;
 reg [10:0] byte_number;
-reg [$clog2(NR):0] j;
-reg [9:0] k;
-reg [10:0]l;
+integer j;
 
 reg state;
 
@@ -154,35 +152,34 @@ begin
 		PROCESS:
 			begin
 				case (byte_number) 	//save balance of sequence number
-				  1,2,3: CC_sequence_number 		<= {CC_sequence_number[31-8:0], udp_rx_data};
+					1,2,3: begin
+						CC_sequence_number 		<= {CC_sequence_number[31-8:0], udp_rx_data};
+					//	HW_reset <= 1'b1;
+					end
 					// 4:	number of ADCs
-					   5: dither 						<= udp_rx_data;
-						6: random			 			<= udp_rx_data;
-						7: EnableRx0_7					<= udp_rx_data; 
-						
+					5: dither 						<= udp_rx_data;
+					6: random			 			<= udp_rx_data;
+					7: EnableRx0_7					<= udp_rx_data; 
 				 endcase
 						
-					for (k = 0, j = 0; j < NR ; k = k + 6, j++)
+					for ( j = 0; j < NR ; j = j + 1)
 					begin 						
 						case (byte_number)
-						 k + 17 : RxADC[j]  				  <= udp_rx_data; 
-						 k + 18 : RxSampleRate[j][15:8] <= udp_rx_data;
-						 k + 19 : RxSampleRate[j][7:0]  <= udp_rx_data;
+						 (j*6) + 17 : RxADC[j] <= udp_rx_data; 
+						 (j*6) + 18 : RxSampleRate[j][15:8] <= udp_rx_data;
+						 (j*6) + 19 : RxSampleRate[j][7:0]  <= udp_rx_data;
+						 //j + 1363: SyncRx[j] <= udp_rx_data; 
 						endcase
 					end
 
-//					for (l = 0; l < NR ; l++)
-//					begin 						
-//						case (byte_number)
-//					  l + 1363: SyncRx[l]  			<= udp_rx_data; 
-//						endcase
-//					end
-	
-
 				case (byte_number)
-				    1363: Mux							<= udp_rx_data;
+					 1363: Mux <= udp_rx_data;
 					 1441: Rx_data_ready <= 1'b1;
-					 1443: Rx_data_ready <= 1'b0;
+					 1443: begin 
+							Rx_data_ready <= 1'b0;
+						//	HW_reset <= 1'b0;
+						end
+
 									  
 			   default: if (byte_number > 11'd1443) state <= IDLE;  
 			   endcase  
@@ -196,6 +193,6 @@ begin
 end	
 
 // inhibit HW_reset if Ethernet data stops 
-assign HW_reset = (byte_number > 4  && udp_rx_active);	
+assign HW_reset = (byte_number > 11'd4  && udp_rx_active);	
 			
 endmodule			

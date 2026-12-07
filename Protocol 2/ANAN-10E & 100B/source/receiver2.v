@@ -28,12 +28,12 @@ Boston, MA  02110-1301, USA.
 //               replaced with Polyphase FIR - VK6APH
 // 2015 Apr 20 - cic now by Jeremy McDermond, NH6Z
 //					- single polyphase FIR Filter
-
-
+//      Jul 25 - add reset to CORDIC, CIC and FIR for Sync operation
 
 
 
 module receiver2(
+  input reset,
   input clock,                  //122.88 MHz
   input [31:0] frequency,
   input [15:0] sample_rate,
@@ -45,13 +45,14 @@ module receiver2(
 
 wire signed [21:0] cordic_outdata_I;
 wire signed [21:0] cordic_outdata_Q;
-reg [5:0] rate0, rate1;
+reg [6:0] rate0, rate1;
 
 //------------------------------------------------------------------------------
 //                               cordic
 //------------------------------------------------------------------------------
 
 cordic cordic_inst(
+  .reset(reset),
   .clock(clock),
   .in_data(in_data),             //16 bit 
   .frequency(frequency),         //32 bit
@@ -90,7 +91,7 @@ wire signed [23:0] cic_outdata_Q2;
 
 //I channel
 cic #(.STAGES(3), .MIN_DECIMATION(5), .MAX_DECIMATION(40), .IN_WIDTH(22), .OUT_WIDTH(18))
- cic_inst_I2(
+ cic_inst_I2(.reset(reset),
 				 .decimation(rate0),
 				 .clock(clock), 
 				 .in_strobe(1'b1),
@@ -101,7 +102,7 @@ cic #(.STAGES(3), .MIN_DECIMATION(5), .MAX_DECIMATION(40), .IN_WIDTH(22), .OUT_W
 				 
 //Q channel
 cic #(.STAGES(3), .MIN_DECIMATION(5), .MAX_DECIMATION(40), .IN_WIDTH(22), .OUT_WIDTH(18)) 
- cic_inst_Q2(
+ cic_inst_Q2(.reset(reset),
 				 .decimation(rate0),
 				 .clock(clock), 
 				 .in_strobe(1'b1),
@@ -117,7 +118,7 @@ wire signed [22:0] cic_outdata_Q1;
 
 
 cic #(.STAGES(11), .MIN_DECIMATION(8), .MAX_DECIMATION(32), .IN_WIDTH(18), .OUT_WIDTH(24)) 
- varcic_inst_I1(
+ varcic_inst_I1(.reset(reset),
 				 .decimation(rate1),
 				 .clock(clock), 
 				 .in_strobe(decimA_avail),
@@ -129,7 +130,7 @@ cic #(.STAGES(11), .MIN_DECIMATION(8), .MAX_DECIMATION(32), .IN_WIDTH(18), .OUT_
 
 //Q channel
 cic #(.STAGES(11), .MIN_DECIMATION(8), .MAX_DECIMATION(32), .IN_WIDTH(18), .OUT_WIDTH(24)) 
- varcic_inst_Q1(
+ varcic_inst_Q1(.reset(reset),
 				 .decimation(rate1),
 				 .clock(clock), 
 				 .in_strobe(decimA_avail),
@@ -140,7 +141,7 @@ cic #(.STAGES(11), .MIN_DECIMATION(8), .MAX_DECIMATION(32), .IN_WIDTH(18), .OUT_
 				 
 		
 // Polyphase decimate by 2 FIR Filter
-firX2R2 fir3 (1'b0, clock, decimB_avail, decimB_real, decimB_imag, out_strobe, out_data_I, out_data_Q);
+firX2R2 fir3 (reset, clock, decimB_avail, decimB_real, decimB_imag, out_strobe, out_data_I, out_data_Q);
 
 
 endmodule

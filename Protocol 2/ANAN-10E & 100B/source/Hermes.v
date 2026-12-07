@@ -213,6 +213,14 @@
 						Fixed error, changed sdr_send.v to send correct number of bytes.
 					 - Updated release to v10.3
 				27  - Added features from OrionII sdr_send.v that prevents hang plus default: & phy_ready.
+
+2024	Jan 7 - (N1GP) Added use of Alex1's upper 16 bits for TX relay control. Namely the ANT1-3 bits.
+                       This is to avoid RF appearing on an RX only ANT due to a later arrival of a HP
+                       message telling us to switch the ANT when we are already in TX mode sending RF.
+                       The client program should send this before going to TX.
+
+2024	Oct 18 - (N1GP) Removed debounce_PTT from input conditions of FPGA_PTT assignment, to prevent possible
+                        pops/clicks of audio on Rx-to-Tx transitions
 				
 
 					
@@ -362,8 +370,8 @@ parameter M_TPD   = 4;
 parameter IF_TPD  = 2;
 
 localparam board_type = 8'h02;		  	// 00 for Metis, 01 for Hermes, 02 for ANAN-10E, 03 for Angelia, and 05 for Orion
-parameter  Hermes10E_version = 8'd103;	// FPGA code version
-parameter  protocol_version = 8'd31;	// openHPSDR protocol version implemented
+parameter  Hermes10E_version = 8'd105;	// FPGA code version
+parameter  protocol_version = 8'd38;	// openHPSDR protocol version implemented
 
 //--------------------------------------------------------------
 // Reset Lines - C122_rst, IF_rst, SPI_Alex_reset
@@ -441,9 +449,9 @@ wire udp_tx_enable;
 wire set_ip;
 wire IP_write_done;	
 wire static_ip_assigned;
-wire dhcp_timeout;
-wire dhcp_success;
-wire dhcp_failed;
+//wire dhcp_timeout;
+//wire dhcp_success;
+//wire dhcp_failed;
 wire icmp_rx_enable;
 	
 network network_inst (
@@ -476,12 +484,11 @@ network network_inst (
   .network_state(network_state),	
   .network_status(network_status),
   .static_ip_assigned(static_ip_assigned),
-  .dhcp_timeout(dhcp_timeout),
-  .dhcp_success(dhcp_success),
-  .dhcp_failed(dhcp_failed),  
+//  .dhcp_timeout(dhcp_timeout),
+//  .dhcp_success(dhcp_success),
+//  .dhcp_failed(dhcp_failed),  
 
   //make hardware pins available inside this module
-  .MODE2(1'b1),
   .PHY_TX(PHY_TX),
   .PHY_TX_EN(PHY_TX_EN),            
   .PHY_TX_CLOCK(PHY_TX_CLOCK),         
@@ -671,55 +678,49 @@ wire        Rx_fifo_full[0:NR-1];
 wire [11:0] Rx_used[0:NR-1];
 wire        Rx_fifo_clr[0:NR-1];
 wire 			Rx_fifo_empty;
-wire 			fifo_clear;
 wire 			write_enable;
 wire 			phy_ready;
 wire 			convert_state;
+wire 			C122_run;
+wire     [7:0] C122_EnableRx0_7;
 
-// This is just for Rx0 since it can Muxed with Rx1.
-		Rx_fifo Rx0_fifo_inst(.wrclk (C122_clk),.rdreq (fifo_rdreq[0]),.rdclk (tx_clock),.wrreq (Rx_fifo_wreq[0] && write_enable), 
+// This is just for Rx0 since it can sync with Rx1.
+
+		Rx_fifo Rx0_fifo_inst(.wrclk (C122_clk),.rdreq (fifo_rdreq[0]),.rdclk (tx_clock),.wrreq (Rx_fifo_wreq[0]), 
 							 .data (Rx_fifo_data[0]), .q (Rx_data[0]), .wrfull(Rx_fifo_full[0]), .rdempty(Rx_fifo_empty),
-							 .rdusedw(Rx_used[0]), .aclr (IF_rst | Rx_fifo_clr[0] | !run | fifo_clear ));  											
-							 
-		Rx_fifo_ctrl0 #(NR) Rx0_fifo_ctrl_inst( .reset(!run || !EnableRx0_7[0] ), .clock(C122_clk), .data_in_I(rx_I[1]), .data_in_Q(rx_Q[1]),
-													.spd_rdy(strobe[0]), .spd_rdy2(strobe[1]), .fifo_full(Rx_fifo_full[0]), .Rx_fifo_empty(Rx_fifo_empty),  //.Rx_number(d),
-													.wrenable(Rx_fifo_wreq[0]), .data_out(Rx_fifo_data[0]), .fifo_clear(Rx_fifo_clr[0]),
-													.Sync_data_in_I(rx_I[0]), .Sync_data_in_Q(rx_Q[0]), .Sync(Mux), .convert_state(convert_state));	
+							 .rdusedw(Rx_used[0]), .aclr (IF_rst | Rx_fifo_clr[0] | !run));  											
+							  
+		Rx_fifo_ctrl0 #(NR) Rx0_fifo_ctrl_inst( .reset(!C122_run || !C122_EnableRx0_7[0] ), .clock(C122_clk), .data_in_I(rx_I[1]), .data_in_Q(rx_Q[1]), // was rx_Q[1]
+							.spd_rdy(strobe[0]), .spd_rdy2(strobe[1]), .fifo_full(Rx_fifo_full[0]), .Rx_fifo_empty(C122_Rx_fifo_empty),  //.Rx_number(d),
+							.wrenable(Rx_fifo_wreq[0]), .data_out(Rx_fifo_data[0]), .fifo_clear(Rx_fifo_clr[0]),
+							.Sync_data_in_I(rx_I[0]), .Sync_data_in_Q(rx_Q[0]), .Sync(Mux), .convert_state(convert_state));	
 													
 		assign  fifo_ready[0] = (Rx_used[0] > 12'd1427) ? 1'b1 : 1'b0;  // used to signal that fifo has enough data to send to PC
 		
 // When Mux first set, inhibit fifo write then wait for PHY to be looking for more Rx0 data to ensure there is no data in transit.
 // Then reset fifo then wait for 48 to 8 converter to be looking for Rx0 DDC data at first byte. Then enable write to fifo again.
-// move flags into corrent clock domains
+
+
+// move flags into correct clock domains
 wire C122_phy_ready;
-
+wire C122_Rx_fifo_empty;
 cdc_sync #(1) cdc_phyready  (.siga(phy_ready), .rstb(C122_rst), .clkb(C122_clk), .sigb(C122_phy_ready));
+cdc_sync #(1) cdc_Rx_fifo_empty  (.siga(Rx_fifo_empty), .rstb(C122_rst), .clkb(C122_clk), .sigb(C122_Rx_fifo_empty));
 
-Mux_clear Mux_clear_inst( .clock(C122_clk), .Mux(Mux[1]), .phy_ready(C122_phy_ready), .convert_state(convert_state),
-								  .fifo_clear(fifo_clear), .fifo_write_enable(write_enable), .fifo_empty(Rx_fifo_empty));		
-generate
-genvar d;
+cdc_sync #(1) C122_run_sync  (.siga(run), .rstb(C122_rst), .clkb(C122_clk), .sigb(C122_run));
+cdc_sync #(16) C122_EnableRx0_7_sync  (.siga(EnableRx0_7), .rstb(C122_rst), .clkb(C122_clk), .sigb(C122_EnableRx0_7));
 
-for (d = 1 ; d < NR; d++)
-	begin:p
+							  
+		Rx_fifo Rx1_fifo_inst(.wrclk (C122_clk),.rdreq (fifo_rdreq[1]),.rdclk (tx_clock),.wrreq (Rx_fifo_wreq[1]), 
+							 .data (Rx_fifo_data[1]), .q (Rx_data[1]), .wrfull(Rx_fifo_full[1]),
+							 .rdusedw(Rx_used[1]), .aclr (IF_rst | Rx_fifo_clr[1] | !run));
 
-		Rx_fifo Rx_fifo_inst(.wrclk (C122_clk),.rdreq (fifo_rdreq[d]),.rdclk (tx_clock),.wrreq (Rx_fifo_wreq[d]), 
-							 .data (Rx_fifo_data[d]), .q (Rx_data[d]), .wrfull(Rx_fifo_full[d]),
-							 .rdusedw(Rx_used[d]), .aclr (IF_rst | Rx_fifo_clr[d] | !run ));
-
-		// Convert 48 bit Rx I&Q data (24bit I, 24 bit Q) into 8 bits to feed Tx FIFO. Only run if EnableRx0_7[0] is set.
-		// If Sync[n] enabled then select the data from the receiver to be Muxed.
-		// Do this by using C122_SyncRx(n) to select the required receiver I & Q data.
-
-		Rx_fifo_ctrl #(NR) Rx0_fifo_ctrl_inst( .reset(!run || !EnableRx0_7[d] ), .clock(C122_clk),
-													.spd_rdy(strobe[d]), .fifo_full(Rx_fifo_full[d]),
-													.wrenable(Rx_fifo_wreq[d]), .data_out(Rx_fifo_data[d]), .fifo_clear(Rx_fifo_clr[d]),
-													.Sync_data_in_I(rx_I[d]), .Sync_data_in_Q(rx_Q[d]), .Sync(0));
+		Rx_fifo_ctrl #(NR) Rx1_fifo_ctrl_inst( .reset(!C122_run || !C122_EnableRx0_7[1]), .clock(C122_clk),   
+							.spd_rdy(strobe[1]), .fifo_full(Rx_fifo_full[1]), //.Rx_number(d),
+							.wrenable(Rx_fifo_wreq[1]), .data_out(Rx_fifo_data[1]), .fifo_clear(Rx_fifo_clr[1]),
+							.Sync_data_in_I(rx_I[1]), .Sync_data_in_Q(rx_Q[1]), .Sync(0));
 													
-		assign  fifo_ready[d] = (Rx_used[d] > 12'd1427) ? 1'b1 : 1'b0;  // used to signal that fifo has enough data to send to PC
-
-	end
-endgenerate
+		assign  fifo_ready[1] = (Rx_used[1] > 12'd1427) ? 1'b1 : 1'b0;  // used to signal that fifo has enough data to send to PC
 
 											  
 //------------------------------------------------------------------------
@@ -1080,8 +1081,11 @@ cdc_sync #(32) Rx_freq1
 	receiver2 receiver_inst1(   
 	//control
 	.clock(C122_clk),
-	.sample_rate(Mux[1] ? C122_SampleRate[0]   : C122_SampleRate[1]), 
-	.frequency(  Mux[1] ? C122_frequency_HZ[0] : C122_frequency_HZ[1]),   
+	//.sample_rate(Mux[1] ? C122_SampleRate[0]   : C122_SampleRate[1]), 
+	//.frequency(  Mux[1] ? C122_frequency_HZ[0] : C122_frequency_HZ[1]),   
+	//if PS does't work, may have to not switch like below
+	.sample_rate(C122_SampleRate[0]), 
+	.frequency(C122_frequency_HZ[1]),   
 	.out_strobe(strobe[1]),
 	//input
 	.in_data( Mux[1] ? temp_DACD : temp_ADC ),   // Rx1 connected to ADC or DAC when in PureSignal mode.
@@ -1236,6 +1240,7 @@ wire   [4:0] atten0_on_Tx;			// ADC0 attenuation value to use when Tx is active
 wire  [31:0] Rx_frequency[0:NR-1];	// Rx(n) receive frequency
 wire  [31:0] Tx0_frequency;		// Tx0 transmit frequency
 wire  [31:0] Alex_data;				// control data to Alex board
+wire  [15:0] Alex_Tx_data;                      // control data to Alex board used during Tx
 wire         run;						// set when run active 
 wire 		    PC_PTT;					// set when PTT from PC active
 wire 	 [7:0] dither;					// Dither for ADC0
@@ -1345,6 +1350,7 @@ High_Priority_CC #(1027, NR) High_Priority_CC_inst  // parameter is port number 
 				.Rx_frequency(Rx_frequency),
 				.Tx0_frequency(Tx0_frequency),
 				.Alex_data(Alex_data),
+				.Alex_Tx_data(Alex_Tx_data),
 				.drive_level(Drive_Level),
 				.Attenuator0(Attenuator0),
 			//	.Attenuator1(Attenuator1),
@@ -1359,10 +1365,15 @@ High_Priority_CC #(1027, NR) High_Priority_CC_inst  // parameter is port number 
 // if break_in is slected then CW_PTT can generate RF otherwise PC_PTT must be active.			
 assign FPGA_PTT = ((break_in & CW_PTT) | PC_PTT | debounce_PTT); // CW_PTT is used when internal CW is selected
 
+// we may want to do more specific relay control during TX with this upper 16 bits,
+// but for now just validate ANT 1-3 bits, only one should be set
+wire Alex_Tx_data_ok = Alex_Tx_data[10:8] == 3'b100 || Alex_Tx_data[10:8] == 3'b010 || Alex_Tx_data[10:8] == 3'b001;
+
+wire [15:0] Alex_upper = (FPGA_PTT && Alex_Tx_data_ok) ? Alex_Tx_data : Alex_data[31:16];
 
 // clear TR relay and Open Collectors if run not set 
-wire [31:0]runsafe_Alex_data 		  = run ? Alex_data : {Alex_data[31:26], 1'b0, Alex_data[24:0]};
-
+wire [31:0]runsafe_Alex_data = {Alex_upper[15:12], run & PA_enable & (FPGA_PTT | Alex_upper[11]),
+                                                             Alex_upper[10:0], Alex_data[15:0]};
 
 
 
@@ -1569,10 +1580,10 @@ parameter half_second = 2_500_000; // at 12.288MHz clock rate
 // and swap between fast and slow flash if not full duplex
 
 // flash LED1 for ~ 0.2 second whenever rgmii_rx_active
-Led_flash Flash_LED1(.clock(CMCLK), .signal(network_status[2]), .LED(DEBUG_LED1), .period(half_second)); 
+//Led_flash Flash_LED1(.clock(CMCLK), .signal(network_status[2]), .LED(DEBUG_LED1), .period(half_second)); 
 
 // flash LED2 for ~ 0.2 second whenever the PHY transmits
-Led_flash Flash_LED2(.clock(CMCLK), .signal(network_status[1]), .LED(DEBUG_LED2), .period(half_second)); 
+//Led_flash Flash_LED2(.clock(CMCLK), .signal(network_status[1]), .LED(DEBUG_LED2), .period(half_second)); 
 //assign RAM_A2 = 1'b1; // turn the LED off for now. 	
 
 // flash LED3 for ~0.2 seconds whenever ip_rx_enable
@@ -1603,6 +1614,8 @@ Led_flash Flash_LED2(.clock(CMCLK), .signal(network_status[1]), .LED(DEBUG_LED2)
 
 //Led_flash Flash_LED10(.clock(CMCLK), .signal(Rx_fifo_full[0]|Rx_fifo_full[1]|Rx_fifo_full[2]|Rx_fifo_full[3]|Rx_fifo_full[4]|Rx_fifo_full[5]), .LED(DEBUG_LED10), .period(half_second));
 
+assign DEBUG_LED1 = 1;
+assign DEBUG_LED2 = 1;
 assign DEBUG_LED3 = 1;
 assign DEBUG_LED4 = 1;
 assign DEBUG_LED5 = 1;

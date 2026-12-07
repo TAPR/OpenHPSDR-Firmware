@@ -175,14 +175,10 @@ begin
 								Mic_boost				<= udp_rx_data[1];
 							end
 					  51: Line_In_Gain[4:0]			<= udp_rx_data[4:0];	
-					  58: begin
-								Angelia_atten_Tx1[4:0]	<= udp_rx_data[4:0];
+					  59: begin 
+								Angelia_atten_Tx0[4:0]	<= udp_rx_data[4:0];
 								data_ready <= 1'b1;
 							end 
-					  59: begin
-							Angelia_atten_Tx0[4:0]	<= udp_rx_data[4:0];
-							data_ready <= 1'b0;
-							end
 									  
 			   default: if (byte_number > 11'd59) state <= IDLE;  // change this when increasing data size
 			   endcase  
@@ -196,6 +192,7 @@ begin
 end	
 
 // inhibit HW_reset if Ethernet data stops 
-assign HW_reset = (byte_number > 4  && udp_rx_active);	
+assign HW_reset = (byte_number > 4  && udp_rx_active);
+	
 			
 endmodule			
