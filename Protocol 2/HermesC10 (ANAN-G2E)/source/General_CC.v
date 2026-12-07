@@ -80,7 +80,7 @@ localparam
 				PROCESS = 2'd1,
 				END = 2'd2;
 			
-reg [31:0] CC_sequence_number;
+//reg [31:0] CC_sequence_number;
 reg [7:0] byte_number;
 reg [1:0] state;
 
@@ -93,16 +93,16 @@ begin
 				begin
 				byte_number <= 8'd1;
 				data_ready <= 1'b0;
-				CC_sequence_number[31:24] <= udp_rx_data;  //save MSB of sequence number
+				//CC_sequence_number[31:24] <= udp_rx_data;  //save MSB of sequence number
 				state <= PROCESS;
 				end 
 			
 		PROCESS:
 			begin
 				case (byte_number) 	//save balance of sequence number
-						1: CC_sequence_number[23:16] <= udp_rx_data;
-						2: CC_sequence_number[15:8] <= udp_rx_data; 				
-						3: CC_sequence_number[7:0] <= udp_rx_data; 				
+					   //1: CC_sequence_number[23:16] <= udp_rx_data;
+					   //2: CC_sequence_number[15:8] <= udp_rx_data; 				
+					   //3: CC_sequence_number[7:0] <= udp_rx_data; 				
 						4: if (udp_rx_data != 8'd0)  state <= END;	// not for this module	
 					   5: Rx_Specific_port[15:8] <= udp_rx_data ? udp_rx_data : 8'h04; // 1025
 					   6: Rx_Specific_port [7:0] <= udp_rx_data ? udp_rx_data : 8'h01;

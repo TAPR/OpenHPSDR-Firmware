@@ -111,10 +111,22 @@ reg [31:0] last_sequence_number;
 reg [10:0] byte_number;
 reg state;
 
+localparam [2:0] GRACE_LIMIT = 3'd3;
+reg        seq_locked;
+reg [2:0]  seq_grace;
 
 reg [31:0]temp_Rx_frequency[0:NR-1];
 reg [31:0]temp_Alex_data;
 reg [15:0]temp_Alex_Tx_data;
+reg [31:0]temp_Tx0_frequency;  // Yurij eu2av - 2026-06-09: Pipeline register for Tx0_frequency
+reg [15:0]to_port_pipe;        // Yurij eu2av - 2026-06-09: Pipeline to_port to break critical path from udp_recv|to_port
+reg [15:0]High_Priority_from_PC_port_pipe; // Yurij eu2av - 2026-06-09: Pipeline to break critical path from General_CC|High_Priority_from_PC_port
+
+always @(posedge clock)
+    to_port_pipe <= to_port;
+
+always @(posedge clock)
+    High_Priority_from_PC_port_pipe <= High_Priority_from_PC_port;
 
 // per NR number
 genvar i;
@@ -122,7 +134,7 @@ generate
 for (i=0; i<NR; i=i+1) begin : rxloop
 	always @(posedge clock)
 	begin
-		if (udp_rx_active && to_port == High_Priority_from_PC_port)	// default port is 1027
+		if (udp_rx_active && to_port_pipe == High_Priority_from_PC_port_pipe)	// default port is 1027
 			case (state)
 				PROCESS:
 				case (byte_number)
@@ -139,16 +151,25 @@ endgenerate
 
 always @(posedge clock)
 begin
-  if (!run)
+  if (!run) begin
 	sequence_errors <= 32'd0;
+	// Yurij-eu2av - 2026-06-26 (Sol A): poison last_sequence_number so the first
+	// comparison after a (re)start can never match a stale value.
+	last_sequence_number <= 32'hFFFFFFFF;
+	seq_locked <= 1'b0;          // Yurij-eu2av - 2026-06-26 (Sol B)
+	seq_grace  <= GRACE_LIMIT;   // Yurij-eu2av - 2026-06-26 (Sol C)
+  end
 
   if(HW_timeout)
 	begin
 	   run <= 1'b0;		// reset run if HW timeout
 	   PC_PTT <= 1'b0;
+	   last_sequence_number <= 32'hFFFFFFFF;  // Yurij-eu2av - 2026-06-26 (Sol A)
+	   seq_locked <= 1'b0;                    // Yurij-eu2av - 2026-06-26 (Sol B)
+	   seq_grace  <= GRACE_LIMIT;             // Yurij-eu2av - 2026-06-26 (Sol C)
 	end
 
-  else if (udp_rx_active && to_port == High_Priority_from_PC_port)	// default port is 1027
+  else if (udp_rx_active && to_port_pipe == High_Priority_from_PC_port_pipe)	// default port is 1027
     case (state)
 		IDLE:
 			begin
@@ -172,8 +193,20 @@ begin
 							run <= udp_rx_data[0];
 							PC_PTT <= udp_rx_data[1]; //PTT0
 							// 2-4 = PTT1-PTT3
-							if (sequence_number != last_sequence_number + 1'b1)
+							if (sequence_number < last_sequence_number) begin
+								// reconnect/reset -> re-arm grace window
+								seq_grace  <= GRACE_LIMIT;
+								seq_locked <= 1'b0;
+							end
+							else if (!seq_locked) begin
+								// C) swallow the first GRACE_LIMIT packets after (re)start
+								seq_grace <= seq_grace - 3'd1;
+								if (seq_grace == 3'd1)
+									seq_locked <= 1'b1;  // window closes after this packet
+							end
+							else if (sequence_number != last_sequence_number + 1'b1) begin
 								sequence_errors <= sequence_errors + 1'b1;
+							end
 							last_sequence_number <= sequence_number;
 						   end
 						5: begin
@@ -182,12 +215,13 @@ begin
 							Dash <= udp_rx_data[2]; 
 						   end
 
-						 329:	Tx0_frequency [31:24]  <= udp_rx_data;
-						 330:	Tx0_frequency [23:16]  <= udp_rx_data;					
-						 331:	Tx0_frequency [15:8]   <= udp_rx_data;
-						 332:	Tx0_frequency [7:0]    <= udp_rx_data;	
+						329:	temp_Tx0_frequency [31:24]  <= udp_rx_data;
+						330:	temp_Tx0_frequency [23:16]  <= udp_rx_data;					
+						331:	temp_Tx0_frequency [15:8]   <= udp_rx_data;
+						332:	temp_Tx0_frequency [7:0]    <= udp_rx_data;
+						333:	Tx0_frequency <= temp_Tx0_frequency;
 
-						 345: drive_level <= udp_rx_data;
+						345: drive_level <= udp_rx_data;
 
 						1401:	Open_Collector 		  <=  udp_rx_data;
 						1402:	User_Outputs 			  <=  udp_rx_data;

@@ -28,7 +28,7 @@ set_global_assignment -name DEVICE 10CL040YF484I7G
 set_global_assignment -name TOP_LEVEL_ENTITY Hermes
 set_global_assignment -name ORIGINAL_QUARTUS_VERSION 8.1
 set_global_assignment -name PROJECT_CREATION_TIME_DATE "23:16:18  APRIL 18, 2011"
-set_global_assignment -name LAST_QUARTUS_VERSION "20.1.1 Lite Edition"
+set_global_assignment -name LAST_QUARTUS_VERSION "25.1std.0 Lite Edition"
 set_global_assignment -name PARTITION_NETLIST_TYPE SOURCE -section_id Top
 set_global_assignment -name PARTITION_COLOR 16764057 -section_id Top
 set_global_assignment -name LL_ROOT_REGION ON -section_id "Root Region"
@@ -38,7 +38,7 @@ set_global_assignment -name MAX_CORE_JUNCTION_TEMP 85
 set_global_assignment -name DEVICE_FILTER_PACKAGE FBGA
 set_global_assignment -name DEVICE_FILTER_PIN_COUNT 484
 set_global_assignment -name USE_CONFIGURATION_DEVICE ON
-set_global_assignment -name SEED 3
+set_global_assignment -name SEED 2
 set_instance_assignment -name CLOCK_SETTINGS IFCLK -to IFCLK
 set_instance_assignment -name CLOCK_SETTINGS CMCLK -to CMCLK
 set_instance_assignment -name CLOCK_SETTINGS CBCLK -to CBCLK
@@ -78,7 +78,7 @@ set_location_assignment PIN_B21 -to ATTN_DATA
 set_location_assignment PIN_B22 -to ATTN_LE
 set_location_assignment PIN_B2 -to SO
 set_location_assignment PIN_B3 -to IO1
-set_location_assignment PIN_B4 -to IO2
+set_location_assignment PIN_Y7 -to IO2
 set_location_assignment PIN_B6 -to DEBUG_LED10
 set_location_assignment PIN_B9 -to DEBUG_LED7
 set_location_assignment PIN_C20 -to RAND
@@ -143,6 +143,7 @@ set_location_assignment PIN_T16 -to CMCLK
 set_location_assignment PIN_T21 -to _122MHz
 set_location_assignment PIN_T2 -to PHY_RX_CLOCK
 set_location_assignment PIN_T8 -to J15_6
+set_location_assignment PIN_V7 -to J15_5
 set_location_assignment PIN_T9 -to SPI_SCK
 set_location_assignment PIN_U13 -to MOSI
 set_location_assignment PIN_U14 -to CLRCOUT
@@ -178,7 +179,7 @@ set_global_assignment -name OUTPUT_IO_TIMING_FAR_END_VMEAS "HALF SIGNAL SWING" -
 set_global_assignment -name OUTPUT_IO_TIMING_FAR_END_VMEAS "HALF SIGNAL SWING" -fall
 set_global_assignment -name SYNTH_TIMING_DRIVEN_SYNTHESIS ON
 set_global_assignment -name ADV_NETLIST_OPT_SYNTH_WYSIWYG_REMAP ON
-set_global_assignment -name FITTER_EFFORT "STANDARD FIT"
+set_global_assignment -name FITTER_EFFORT "AUTO FIT"
 set_global_assignment -name ROUTER_TIMING_OPTIMIZATION_LEVEL MAXIMUM
 set_global_assignment -name OPTIMIZE_MULTI_CORNER_TIMING ON
 set_global_assignment -name TIMING_ANALYZER_MULTICORNER_ANALYSIS ON
@@ -223,12 +224,12 @@ set_location_assignment PLL_1 -to "network:network_inst|rgmii_send:rgmii_send_in
 
 
 
+
 set_global_assignment -name VERILOG_FILE Rx_fifo_ctrl0.v
 set_global_assignment -name VERILOG_FILE Polyphase_FIR/firx2r2.v
-set_global_assignment -name VERILOG_FILE Polyphase_FIR/firram48.v
 set_global_assignment -name QIP_FILE Polyphase_FIR/firram48.qip
 set_global_assignment -name VERILOG_FILE Polyphase_FIR/CicInterpM5.v
-set_global_assignment -name SDC_FILE Hermes_Mk2PA.sdc
+set_global_assignment -name SDC_FILE Hermes.sdc
 set_global_assignment -name QIP_FILE Tx1_IQ_fifo.qip
 set_global_assignment -name QIP_FILE sine_table_256.qip
 set_global_assignment -name QIP_FILE Rx_Audio_fifo.qip
@@ -239,16 +240,13 @@ set_global_assignment -name VERILOG_FILE Tx_specific_C&C.v
 set_global_assignment -name VERILOG_FILE sine_table_256.v
 set_global_assignment -name VERILOG_FILE Rx_specific_C&C.v
 set_global_assignment -name VERILOG_FILE Rx_fifo_ctrl.v
-set_global_assignment -name VERILOG_FILE Rx_Audio_fifo.v
 set_global_assignment -name VERILOG_FILE mic_I2S.v
-set_global_assignment -name VERILOG_FILE Mic_fifo.v
 set_global_assignment -name VERILOG_FILE High_Priority_CC.v
 set_global_assignment -name VERILOG_FILE General_CC.v
 set_global_assignment -name VERILOG_FILE CC_encoder.v
 set_global_assignment -name VERILOG_FILE byte_to_48bits.v
 set_global_assignment -name VERILOG_FILE byte_to_32bits.v
 set_global_assignment -name VERILOG_FILE audio_I2S.v
-set_global_assignment -name VHDL_FILE Tx1_IQ_fifo.vhd
 set_global_assignment -name VERILOG_FILE Ethernet/udp_send.v
 set_global_assignment -name VERILOG_FILE Ethernet/udp_recv.v
 set_global_assignment -name VERILOG_FILE Ethernet/sdr_send.v
@@ -263,7 +261,6 @@ set_global_assignment -name VERILOG_FILE Ethernet/mac_send.v
 set_global_assignment -name VERILOG_FILE Ethernet/mac_recv.v
 set_global_assignment -name VERILOG_FILE Ethernet/ip_send.v
 set_global_assignment -name VERILOG_FILE Ethernet/ip_recv.v
-set_global_assignment -name VERILOG_FILE Ethernet/icmp_fifo.v
 set_global_assignment -name QIP_FILE Ethernet/icmp_fifo.qip
 set_global_assignment -name VERILOG_FILE Ethernet/icmp.v
 set_global_assignment -name VERILOG_FILE Ethernet/eeprom.v
@@ -288,7 +285,7 @@ set_global_assignment -name VERILOG_FILE EPCS_fifo.v
 set_global_assignment -name VERILOG_FILE Apollo.v
 set_global_assignment -name VERILOG_FILE C10_PLL.v
 set_global_assignment -name VERILOG_FILE C122_PLL.v
-set_global_assignment -name VERILOG_FILE cdc_mcp.v
+set_global_assignment -name VERILOG_FILE cdc_mcp_3stage.v
 set_global_assignment -name VERILOG_FILE cdc_sync.v
 set_global_assignment -name VERILOG_FILE cic.v
 set_global_assignment -name VERILOG_FILE cordic.v
@@ -304,5 +301,9 @@ set_global_assignment -name QIP_FILE PLL_IF.qip
 set_global_assignment -name QIP_FILE SP_fifo.qip
 set_global_assignment -name QIP_FILE tx_pll.qip
 set_global_assignment -name QIP_FILE adc_mag_fifo.qip
+
+set_global_assignment -name OPTIMIZATION_MODE "HIGH POWER EFFORT"
+set_global_assignment -name ALLOW_REGISTER_RETIMING OFF
+
 
 set_instance_assignment -name PARTITION_HIERARCHY root_partition -to | -section_id Top

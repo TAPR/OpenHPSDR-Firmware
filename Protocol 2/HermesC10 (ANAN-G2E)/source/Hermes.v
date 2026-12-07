@@ -215,6 +215,9 @@
 2026	Mar 17 - (N1GP) Added ADC maximum magnitude to CC_encoder output, used when overload bit is set
 			so client can use an auto attenuate algorythm.
 
+2026	Sep 20 - (N1GP) Added a 3 stage CDC multi-clock transfer per AI recommendations to improve
+                        clock separation and per build robustness (cdc_mcp_3stage).
+
 					You can get rid of the annoying critical warnings on the Data[1]/ASDO, FLASH_nCE/nCSO, DCLK and Data[0] pins by going into the <Device and Pin Options> 
 					dialog (under <Assignments><Device>) and changing those four pins to "Use as regular I/O".
 					Cyclone II devices required them to be set here, but in Cyclone III and later, they are used directly by the ASMI module.
@@ -341,6 +344,14 @@ module Hermes(
   output DEBUG_LED10  
 );
 
+// named constants for repeated magic numbers
+localparam OFFSET_BINARY_HALF   = 16'd32768;
+localparam FULLSCALE_16BIT      = 17'd65536;
+localparam CLIP_MAX_17BIT       = 17'd65535;
+localparam FIFO_READY_THRESHOLD = 12'd1427;
+localparam LED_MAX_POSN         = 5'h13;
+localparam HW_TIMEOUT_COUNT     = 28'd250_000_000;
+
 assign USEROUT0 = run ? Open_Collector[1] : 1'b0;					
 assign USEROUT1 = run ? Open_Collector[2] : 1'b0;   				
 assign USEROUT2 = run ? Open_Collector[3] : 1'b0;  					
@@ -372,7 +383,7 @@ localparam board_type = 8'd20;		  	// 20 Hermes with MK2PA board
 localparam board_type = 8'd01;		  	// 00 for Metis, 01 for Hermes, 02 for ANAN-10E, 03 for Angelia, and 05 for Orion
 `endif
 parameter  Hermes_version = 8'd110;	// FPGA code version
-parameter  beta_version = 8'd05;	// Should be 0 for official release
+parameter  beta_version = 8'd10;	// Should be 0 for official release
 parameter  protocol_version = 8'd44;	// openHPSDR protocol version implemented
 
 //--------------------------------------------------------------
@@ -405,13 +416,13 @@ always @ (posedge rx_clock)
 begin
 	if (HW_timer_enable) begin
 		if (timer_reset) sec_count <= 28'b0;
-		else if (sec_count < 28'd250_000_000) 	// approx 2 secs. 
+		else if (sec_count < HW_TIMEOUT_COUNT) 	// approx 2 secs. 
 			sec_count <= sec_count + 28'b1;
 	end
 	else sec_count <= 28'd0;
 end
 
-assign HW_timeout = (sec_count >= 28'd250_000_000) ? 1'd1 : 1'd0;
+assign HW_timeout = (sec_count >= HW_TIMEOUT_COUNT) ? 1'd1 : 1'd0;
 
 //---------------------------------------------------------
 //		CLOCKS
@@ -442,6 +453,8 @@ wire rx_clock;
 wire tx_clock;
 wire udp_rx_active;
 wire [7:0] udp_rx_data;
+wire udp_rx_active_pipe;
+wire [7:0] udp_rx_data_pipe;
 wire udp_tx_active;
 wire [47:0] local_mac;	
 wire broadcast;
@@ -458,8 +471,7 @@ wire icmp_rx_enable;
 reg disc_run_enable;
 
 network network_inst (
-
-	// inputs
+  // inputs
   .run(run),
   .udp_tx_request(udp_tx_request),
   .udp_tx_data(udp_tx_data),  
@@ -474,7 +486,9 @@ network network_inst (
   .tx_clock(tx_clock),
   .broadcast(broadcast),
   .udp_rx_active(udp_rx_active),
+  .udp_rx_active_pipe(udp_rx_active_pipe),
   .udp_rx_data(udp_rx_data),
+  .udp_rx_data_pipe(udp_rx_data_pipe),
   .udp_tx_length(udp_tx_length),
   .udp_tx_active(udp_tx_active),
   .local_mac(local_mac),
@@ -531,8 +545,8 @@ wire discovery_ACK_sync;
 sdr_receive sdr_receive_inst(
 	//inputs 
 	.rx_clock(rx_clock),
-	.udp_rx_data(udp_rx_data),
-	.udp_rx_active(udp_rx_active),
+	.udp_rx_data(udp_rx_data_pipe),
+	.udp_rx_active(udp_rx_active_pipe),
 	.sending_sync(sending_sync),
 	.broadcast(broadcast),
 	.erase_ACK(busy),						// busy is set when erase command is active in ASMI_interface
@@ -579,9 +593,9 @@ wire [15:0]sdr_send_port;
 wire [7:0]Mic_data;
 wire mic_fifo_rdreq;
 wire [8:0]Rx_data[0:NR-1];
-wire fifo_ready[0:NR-1];
+reg fifo_ready[0:NR-1];
 wire fifo_rdreq[0:NR-1];
-logic [15:0] checksum;
+reg [15:0] checksum;
 
 sdr_send #(board_type, NR, master_clock, protocol_version) sdr_send_inst(
 	//inputs
@@ -720,7 +734,7 @@ cdc_sync #(8) C122_EnableRx0_7_sync  (.siga(EnableRx0_7), .rstb(C122_rst), .clkb
 							.Sync_data_in_I(rx_I[0]), .Sync_data_in_Q(rx_Q[0]), .Sync(C122_SyncRx[0][1]));
 
 		always @ (posedge tx_clock)    
-			fifo_ready[0] = (Rx_used[0] > 12'd1427) ? 1'b1 : 1'b0;  // used to signal that fifo has enough data to send to PC
+			fifo_ready[0] = (Rx_used[0] > FIFO_READY_THRESHOLD) ? 1'b1 : 1'b0;  // used to signal that fifo has enough data to send to PC
 
 // When Mux first set, inhibit fifo write then wait for PHY to be looking for more Rx0 data to ensure there is no data in transit.
 // Then reset fifo then wait for 48 to 8 converter to be looking for Rx0 DDC data at first byte. Then enable write to fifo again.
@@ -744,7 +758,7 @@ for (d = 1 ; d < NR; d++)
 							.Sync_data_in_I(rx_I[d]), .Sync_data_in_Q(rx_Q[d]), .Sync(1'b0));
 
 		always @ (posedge tx_clock)    
-			fifo_ready[d] = (Rx_used[d] > 12'd1427) ? 1'b1 : 1'b0;  // used to signal that fifo has enough data to send to PC
+			fifo_ready[d] = (Rx_used[d] > FIFO_READY_THRESHOLD) ? 1'b1 : 1'b0;  // used to signal that fifo has enough data to send to PC
 	end
 endgenerate
 
@@ -845,8 +859,35 @@ wire sp_fifo_wrreq;
 
 wire have_sp_data;
 
-wire wideband = (Wideband_enable[0] | Wideband_enable[1]);  							// enable Wideband data if either selected
-wire [15:0] Wideband_source = temp_ADC;	// select Wideband data source ADC0
+wire wideband = (Wideband_enable[0] | Wideband_enable[1]);  	// enable Wideband data if either selected
+
+//==============================================================================
+// TPDF Dither for Wideband stream (SpectraCom / Thetis waterfall)
+//==============================================================================
+reg [15:0] lfsr_wb;
+always @(posedge C122_clk or negedge C122_run) begin
+    if (!C122_run)
+        lfsr_wb <= 16'hACE1;
+    else
+        lfsr_wb <= {lfsr_wb[14:0], lfsr_wb[15] ^ lfsr_wb[13] ^ lfsr_wb[12] ^ lfsr_wb[10]};
+end
+
+// TPDF = sum of two independent, zero-mean uniform distributions.
+// Each uniform is +/-8 LSB, the resulting triangular PDF is approx +/-16 LSB, mean = 0.
+wire signed [4:0] u1 = $signed({1'b0, lfsr_wb[3:0]}) - 5'sd8;
+wire signed [4:0] u2 = $signed({1'b0, lfsr_wb[7:4]}) - 5'sd8;
+wire signed [4:0] dither_wb = u1 + u2;
+
+localparam signed [15:0] MAX_16 = 16'sd32767;
+localparam signed [15:0] MIN_16 = 16'sh8000; // -32768
+
+// Dither + hard clip for ADC0
+wire signed [16:0] sum_adc0 = $signed(temp_ADC) + $signed({{12{dither_wb[4]}}, dither_wb});
+wire signed [15:0] dithered_ADC0 = (sum_adc0 > MAX_16) ? MAX_16 :
+                                   (sum_adc0 < MIN_16) ? MIN_16 :
+                                   sum_adc0[15:0];
+
+wire [15:0] Wideband_source = dithered_ADC0;	// select Wideband data source ADC0
 
 SP_fifo  SPF (.aclr(!wideband), .wrclk (C122_clk), .rdclk(tx_clock), 
              .wrreq (sp_fifo_wrreq), .data ({Wideband_source[7:0], Wideband_source[15:8]}), .rdreq (sp_fifo_rdreq),
@@ -856,9 +897,6 @@ sp_rcv_ctrl SPC (.clk(C122_clk), .reset(0), .sp_fifo_wrempty(sp_fifo_wrempty),
                  .sp_fifo_wrfull(sp_fifo_wrfull), .write(sp_fifo_wrreq), .have_sp_data(have_sp_data));	
 				 
 // **** TODO: change number of samples in FIFO (presently 16k) based on user selection **** 
-
-
-// wire [:0] update_rate = 100T ?  12500 : 125000; // **** TODO: need to change counter target when run at 100T.
 wire [17:0] update_rate = 125000;
 
 reg  sp_data_ready;
@@ -913,7 +951,7 @@ wire Audio_full;
 wire Audio_empty;
 wire get_samples;
 wire [31:0]audio_data;
-reg [11:0]Rx_Audio_Used;
+reg [12:0]Rx_Audio_Used;
 
 Rx_Audio_fifo Rx_Audio_fifo_inst(.wrclk (rx_clock),.rdreq (get_audio_samples),.rdclk (CBCLK),.wrreq(Rx_Audio_fifo_wrreq), 
 			.rdusedw(Rx_Audio_Used), .data (audio_data),.q (LR_data), .aclr(IF_rst | !run), .wrfull(Audio_full), .rdempty(Audio_empty));
@@ -925,10 +963,16 @@ byte_to_32bits Audio_byte_to_32bits_inst
 			
 // select sidetone when CW key active and sidetone_level is not zero else Rx audio.
 reg [31:0] Rx_audio;
-wire [33:0] Mixed_audio;
-wire signed [31:0] Mixed_LR;
-wire signed [15:0] Mixed_side;
+reg [33:0] Mixed_audio; // Yurij eu2av: procedural assignment requires reg type
+reg signed [31:0] Mixed_LR; // Yurij eu2av: procedural assignment requires reg type
+reg signed [15:0] Mixed_side; // Yurij eu2av: procedural assignment requires reg type
 reg [5:0] Mix_count = 6'd0;
+wire signed [16:0] audio_L_temp; // Yurij eu2av
+wire signed [16:0] audio_R_temp; // Yurij eu2av
+
+// Refactored by Yurij eu2av: combinational derivation of signed audio samples
+assign audio_L_temp = Mixed_audio[33:17] - 17'd32768;
+assign audio_R_temp = Mixed_audio[16:0] - 17'd32768;
 
 // if break_in (QSK) mix in rx audio as well
 always @ (posedge CBCLK)    
@@ -937,23 +981,25 @@ begin
     case (Mix_count)
         56:
         begin
-            Mixed_side <= (prof_sidetone + 16'd32768) >> 1;
-            Mixed_LR[31:16] <= (LR_data[31:16] + 16'd32768) >> 1;
-            Mixed_LR[15:0] <= (LR_data[15:0] + 16'd32768) >> 1;
+            Mixed_side <= (prof_sidetone + OFFSET_BINARY_HALF) >> 1; // Yurij eu2av
+            Mixed_LR[31:16] <= (LR_data[31:16] + OFFSET_BINARY_HALF) >> 1; // Yurij eu2av
+            Mixed_LR[15:0] <= (LR_data[15:0] + OFFSET_BINARY_HALF) >> 1; // Yurij eu2av
         end
 
         58:
         begin
-            Mixed_audio[33:17] <=  (Mixed_LR[31:16] + Mixed_side) - (Mixed_LR[31:16] * Mixed_side / 17'd65536);
-            Mixed_audio[16:0] <=  (Mixed_LR[15:0] + Mixed_side) - (Mixed_LR[15:0] * Mixed_side / 17'd65536);
+            Mixed_audio[33:17] <= 16'((Mixed_LR[31:16] + Mixed_side) - (Mixed_LR[31:16] * Mixed_side / FULLSCALE_16BIT));  //eu2av - 06/05/2025/ - bug fixes // Yurij eu2av
+            Mixed_audio[16:0]  <= 16'((Mixed_LR[15:0]  + Mixed_side) - (Mixed_LR[15:0]  * Mixed_side / FULLSCALE_16BIT));  //eu2av - 06/05/2025/ - bug fixes // Yurij eu2av
+			  //Mixed_audio[33:17] <= (Mixed_LR[31:16] + Mixed_side) - (Mixed_LR[31:16] * Mixed_side / 17'd65536);
+           //Mixed_audio[16:0]  <= (Mixed_LR[15:0]  + Mixed_side) - (Mixed_LR[15:0]  * Mixed_side / 17'd65536);
         end
 
         60:
         begin
-            if (Mixed_audio[33:17] == 17'd65536)
-                Mixed_audio[33:17] <= 17'd65535;
-            if (Mixed_audio[16:0] == 17'd65536)
-                Mixed_audio[16:0] <= 17'd65535;
+            if (Mixed_audio[33:17] == FULLSCALE_16BIT) // Yurij eu2av
+                Mixed_audio[33:17] <= CLIP_MAX_17BIT; // Yurij eu2av
+            if (Mixed_audio[16:0] == FULLSCALE_16BIT) // Yurij eu2av
+                Mixed_audio[16:0] <= CLIP_MAX_17BIT; // Yurij eu2av
         end
 
         62:
@@ -962,8 +1008,8 @@ begin
             begin
                 if (break_in)
                 begin
-                    Rx_audio[31:16] <= Mixed_audio[33:17] - 17'd32768;
-                    Rx_audio[15:0] <= Mixed_audio[16:0] - 17'd32768;
+                    Rx_audio[31:16] <= audio_L_temp[15:0]; // Yurij eu2av
+                    Rx_audio[15:0] <= audio_R_temp[15:0]; // Yurij eu2av
                 end
                 else
                     Rx_audio <= {prof_sidetone, prof_sidetone};
@@ -971,6 +1017,7 @@ begin
             else
                 Rx_audio <= LR_data;
         end
+        default: ; // Yurij eu2av: explicit default for Mix_count case
     endcase
 end
 
@@ -1055,7 +1102,7 @@ wire [9:0] EPCS_wrused;
 
 
 EPCS_fifo EPCS_fifo_inst(.wrclk (rx_clock),.rdreq (EPCS_rdreq),.rdclk (clock_12_5MHz),.wrreq(EPCS_FIFO_enable),  
-                .data (udp_rx_data),.q (EPCS_data), .rdusedw(EPCS_Rx_used), .aclr(IF_rst), .wrusedw(EPCS_wrused));
+                .data (udp_rx_data_pipe),.q (EPCS_data), .rdusedw(EPCS_Rx_used), .aclr(IF_rst), .wrusedw(EPCS_wrused));
 
 //----------------------------
 // 			ASMI Interface
@@ -1117,18 +1164,49 @@ sidetone sidetone_inst( .clock(CLRCLK), .enable(sidetone), .tone_freq(tone_freq)
 reg [15:0]temp_ADC;
 reg [15:0] temp_DACD; // for pre-distortion / diversity
 
-//always @ (posedge _122_90)
-//	temp_DACD <= {DACD, 2'b00}; // make DACD 16-bits, use high bits for DACD
+//==============================================================================
+//eu2av - [PureSignal Feedback Path - Option 2: Adaptive Scaling] 05/05/2026
+// Allows amplifying the feedback signal for better accuracy at low power.
+// PS_SCALE = 0 : Normal (Bits [21:8])
+// PS_SCALE = 1 : x2 Gain (Bits [20:7])
+// PS_SCALE = 2 : x4 Gain (Bits [19:6])
+// ... up to x64
+//==============================================================================
+
+// Change this parameter to test different gains (0 to 6)
+// 0 is the standard behavior. Increase if PureSignal is weak at low power.
+localparam PS_SCALE = 3'd0; 
+
+reg [13:0] ps_slice;
+reg        ps_round_bit;
+
+// Combinational logic to select the bit window (Barrel Shifter equivalent)
+always @(*) begin
+    case (PS_SCALE)
+        3'd0: begin ps_slice = C122_cordic_i_out_pipe[21:8];  ps_round_bit = C122_cordic_i_out_pipe[7];  end
+        3'd1: begin ps_slice = C122_cordic_i_out_pipe[20:7];  ps_round_bit = C122_cordic_i_out_pipe[6];  end
+        3'd2: begin ps_slice = C122_cordic_i_out_pipe[19:6];  ps_round_bit = C122_cordic_i_out_pipe[5];  end
+        3'd3: begin ps_slice = C122_cordic_i_out_pipe[18:5];  ps_round_bit = C122_cordic_i_out_pipe[4];  end
+        3'd4: begin ps_slice = C122_cordic_i_out_pipe[17:4];  ps_round_bit = C122_cordic_i_out_pipe[3];  end
+        3'd5: begin ps_slice = C122_cordic_i_out_pipe[16:3];  ps_round_bit = C122_cordic_i_out_pipe[2];  end
+        3'd6: begin ps_slice = C122_cordic_i_out_pipe[15:2];  ps_round_bit = C122_cordic_i_out_pipe[1];  end
+        default: begin ps_slice = C122_cordic_i_out_pipe[21:8]; ps_round_bit = C122_cordic_i_out_pipe[7]; end
+    endcase
+end
 
 always @ (posedge C122_clk) 
 begin 
-	 temp_DACD <= {DACD, 2'b00}; // make DACD 16-bits, use high bits for DACD
+    C122_cordic_i_out_pipe <= C122_cordic_i_out;
+
+   // Apply rounding and form 16-bit output
+   // {slice + round_bit, 2'b00}
+   temp_DACD <= {ps_slice + ps_round_bit, 2'b00};
+
    if (RAND) begin	// RAND set so de-ramdomize
 		if (INA[0]) temp_ADC <= {~INA[15:1],INA[0]};
 		else temp_ADC <= INA;
 	end
    else temp_ADC <= INA;  // not set so just copy data	 
-		
 end 
 
 reg [15:0] ADC0_unsigned; // take ADC data AFTER the de-RANDOMIZER
@@ -1172,7 +1250,7 @@ end
 //                 All DSP code is in the Receiver module
 //------------------------------------------------------------------------------
 
-wire       [31:0] C122_frequency_HZ [0:NR-1];   // frequency control bits for CORDIC
+wire      [31:0] C122_frequency_HZ [0:NR-1];   // frequency control bits for CORDIC
 reg       [31:0] C122_frequency_HZ_Tx;
 reg       [31:0] C122_last_freq [0:NR-1];
 reg       [31:0] C122_last_freq_Tx;
@@ -1196,11 +1274,11 @@ genvar c;
    begin: MDC
 	
 	// Move RxADC[n] to C122 clock domain
-	cdc_mcp #(16) ADC_select
+	cdc_mcp_3stage #(16) ADC_select
 	(.a_rst(C122_rst), .a_clk(rx_clock), .a_data(RxADC[c]), .a_data_rdy(Rx_data_ready), .b_rst(C122_rst), .b_clk(C122_clk), .b_data(C122_RxADC[c]));
 
 	// Move Rx[n] sample rate to C122 clock domain
-	cdc_mcp #(16) S_rate
+	cdc_mcp_3stage #(16) S_rate
 	(.a_rst(C122_rst), .a_clk(rx_clock), .a_data(RxSampleRate[c]), .a_data_rdy(Rx_data_ready), .b_rst(C122_rst), .b_clk(C122_clk), .b_data(C122_SampleRate[c]));
 	
 	
@@ -1261,7 +1339,7 @@ cdc_sync #(32) Rx_freq1
 
 // only using Rx0 and Rx1 Sync for now so can use simpler code
 	// Move SyncRx[n] into C122 clock domain
-	cdc_mcp #(8) SyncRx_inst
+	cdc_mcp_3stage #(8) SyncRx_inst
 	(.a_rst(C122_rst), .a_clk(rx_clock), .a_data(SyncRx[0]), .a_data_rdy(Rx_data_ready), .b_rst(C122_rst), .b_clk(C122_clk), .b_data(C122_SyncRx[0]));
 	
 
@@ -1345,7 +1423,8 @@ CicInterpM5 #(.RRRR(640), .IBITS(24), .OBITS(17), .GBITS(38)) in2 ( _122MHz, 1'd
 // Code rotates input at set frequency and produces I & Q 
 
 
-wire signed [21:0] C122_cordic_i_out; 
+wire signed [21:0] C122_cordic_i_out; 		//22		// 21 = use 22 bit output from CORDIC to allow for gain
+reg  signed [21:0] C122_cordic_i_out_pipe;
 wire signed [31:0] C122_phase_word_Tx;
 
 wire signed [16:0] I;
@@ -1483,7 +1562,7 @@ wire 			 HW_reset1;
 wire 			 HW_reset2;	
 wire 			 HW_reset3;
 wire 			 HW_reset4;
-wire 			 HW_timer_enable;	
+wire 			 HW_timer_enable;
 
 
 General_CC #(1024) General_CC_inst // parameter is port number  ***** this data is in rx_clock domain *****
@@ -1491,8 +1570,8 @@ General_CC #(1024) General_CC_inst // parameter is port number  ***** this data 
 				// inputs
 				.clock(rx_clock),
 				.to_port(to_port),
-				.udp_rx_active(udp_rx_active),
-				.udp_rx_data(udp_rx_data),
+				.udp_rx_active(udp_rx_active_pipe),
+				.udp_rx_data(udp_rx_data_pipe),
 				// outputs
 			   .Rx_Specific_port(Rx_Specific_port),
 				.Tx_Specific_port(Tx_Specific_port),
@@ -1529,8 +1608,8 @@ High_Priority_CC #(NR) High_Priority_CC_inst  // default port is 1027 ***** this
 				// inputs
 				.clock(rx_clock),
 				.to_port(to_port),
-				.udp_rx_active(udp_rx_active),
-				.udp_rx_data(udp_rx_data),
+				.udp_rx_active(udp_rx_active_pipe),
+				.udp_rx_data(udp_rx_data_pipe),
 				.HW_timeout(HW_timeout),					// used to clear run if HW timeout.
 				.High_Priority_from_PC_port(High_Priority_from_PC_port),
 				// outputs
@@ -1545,7 +1624,6 @@ High_Priority_CC #(NR) High_Priority_CC_inst  // default port is 1027 ***** this
 				.Alex_Tx_data(Alex_Tx_data),
 				.drive_level(Drive_Level),
 				.Attenuator0(Attenuator0),
-			//	.Attenuator1(Attenuator1),
 				.Open_Collector(Open_Collector),			// open collector outputs on Hermes
 			//	.User_Outputs(),
 			//	.Mercury_Attenuator(),	
@@ -1554,8 +1632,7 @@ High_Priority_CC #(NR) High_Priority_CC_inst  // default port is 1027 ***** this
 				.sequence_errors(HP_sequence_errors)
 			);
 
-// if break_in is selected then CW_PTT can activate the FPGA_PTT. 
-// if break_in is slected then CW_PTT can generate RF otherwise PC_PTT must be active.	
+// if break_in is selected then CW_PTT can activate the FPGA_PTT and generate RF, otherwise PC_PTT must be active.
 // inhibit T/R switching if IO4 TX INHIBIT is active (low)		
 assign FPGA_PTT = IO4 && ((break_in && CW_PTT) || PC_PTT); // CW_PTT is used when internal CW is selected
 
@@ -1574,8 +1651,8 @@ Tx_specific_CC Tx_specific_CC_inst //   // default port number is 1026 ***** thi
 				// inputs
 				.clock (rx_clock),
 				.to_port (to_port),
-				.udp_rx_active (udp_rx_active),
-				.udp_rx_data (udp_rx_data),
+				.udp_rx_active (udp_rx_active_pipe),
+				.udp_rx_data (udp_rx_data_pipe),
 				.Tx_Specific_port (Tx_Specific_port),
 				// outputs
 				.EER() ,
@@ -1607,8 +1684,9 @@ Rx_specific_CC #(NR) Rx_specific_CC_inst // default port number is 1025
 				.clock(rx_clock),
 				.Rx_Specific_port(Rx_Specific_port),
 				.to_port(to_port),
-				.udp_rx_active(udp_rx_active),
-				.udp_rx_data(udp_rx_data),
+				.udp_rx_active(udp_rx_active_pipe),
+				.udp_rx_data(udp_rx_data_pipe),
+				.run(run),
 				// outputs
 				.dither(dither),
 				.random(random),
@@ -1618,25 +1696,20 @@ Rx_specific_CC #(NR) Rx_specific_CC_inst // default port number is 1025
 				.EnableRx0_7(EnableRx0_7),
 				.Rx_data_ready(Rx_data_ready),
 				.Mux(Mux),
-				.HW_reset(HW_reset4)
+				.HW_reset(HW_reset4),
+				.sequence_errors(Rx_spec_sequence_errors)
 			);			
 			
 assign  RAND   = random[0];        		//high turns random on
 assign  DITH   = dither[0];      		//high turns LTC2208 dither on 
 
 // transfer C&C data in rx_clock domain, on strobe, into relevant clock domains
-cdc_mcp #(32) Tx1_freq 
+cdc_mcp_3stage #(32) Tx1_freq 
  (.a_rst(C122_rst), .a_clk(rx_clock), .a_data(Tx0_frequency), .a_data_rdy(Alex_data_ready), .b_rst(C122_rst), .b_clk(_122MHz), .b_data(C122_frequency_HZ_Tx));
  
-// move Mux data into C122_clk domain
-//wire [7:0]C122_Mux;
-//cdc_mcp #(8) Mux_inst 
-//	(.a_rst(C122_rst), .a_clk(rx_clock), .a_data(Mux), .a_data_rdy(Rx_data_ready), .b_rst(C122_rst), .b_clk(C122_clk), .b_data(C122_Mux)); 
-
 // move Alex data into CBCLK domain
 wire  [31:0] SPI_Alex_data;
 cdc_sync #(32) SPI_Alex (.siga(runsafe_Alex_data), .rstb(IF_rst), .clkb(CBCLK), .sigb(SPI_Alex_data));
- 
 
 //------------------------------------------------------------
 //  			High Priority to PC C&C Encoder 
@@ -1650,8 +1723,8 @@ wire [7:0] CC_data[0:55];
 wire [15:0] Exciter_power = FPGA_PTT ? {4'b0,AIN5} : 16'b0; 
 wire [15:0] FWD_power     = FPGA_PTT ? {4'b0,AIN1} : 16'b0;
 wire [15:0] REV_power     = FPGA_PTT ? {4'b0,AIN2} : 16'b0;
-wire [15:0] user_analog1 = {4'b0, AIN4};
-wire [15:0] user_analog2 = {4'b0, AIN3};
+wire [15:0] user_analog1 = {4'b0, AIN4}; // amps
+wire [15:0] user_analog2 = {4'b0, AIN3}; // voltage
 
 reg frequency_change[0:NR-1];
 
@@ -1664,7 +1737,27 @@ reg [31:0] ALL_sequence_errors_tx;
 
 assign ALL_sequence_errors = HP_sequence_errors + Audio_sequence_errors + DUC_sequence_errors + Rx_spec_sequence_errors;
 
-cdc_sync #(32)cdc_sync_ALL (.siga(ALL_sequence_errors), .rstb(1'b0), .clkb(tx_clock), .sigb(ALL_sequence_errors_tx));
+// CDC via cdc_mcp: sample ALL_sequence_errors every 1024 rx_clock cycles (~8us) for glitch-free transfer
+reg [31:0] ALL_sequence_errors_reg;
+reg [9:0]  seq_err_sample_cnt;
+
+always @(posedge rx_clock) begin
+	ALL_sequence_errors_reg <= ALL_sequence_errors;
+	seq_err_sample_cnt <= seq_err_sample_cnt + 1'b1;
+end
+
+wire seq_err_sample_tick = (seq_err_sample_cnt == 10'd0);
+
+cdc_mcp_3stage #(32) cdc_seq_err (
+	.a_rst(1'b0),
+	.a_clk(rx_clock),
+	.a_data(ALL_sequence_errors_reg),
+	.a_data_rdy(seq_err_sample_tick),
+	.b_rst(1'b0),
+	.b_clk(tx_clock),
+	.b_data(ALL_sequence_errors_tx),
+	.b_data_ack()
+);
 
 CC_encoder #(50, NR) CC_encoder_inst (				// 50mS update rate
 					//	inputs
@@ -1850,8 +1943,8 @@ Led_control #(clock_speed) Control_LED0(.clock(CMCLK), .on(network_status[6]), .
 Led_control # (clock_speed) Control_LED1(.clock(CMCLK), .on(dhcp_success), .slow_flash(dhcp_failed & !dhcp_timeout),
 										.fast_flash(dhcp_timeout), .vary(static_ip_assigned), .LED(DEBUG_LED6));	
 `else
- 
-assign DEBUG_LED1 = ~MODE2;
+// 1'b1 is OFF, using 1-7 for N2ADR LPF board
+assign DEBUG_LED1 = 1'b1;
 assign DEBUG_LED2 = 1'b1;
 assign DEBUG_LED3 = 1'b1;
 assign DEBUG_LED4 = 1'b1;
@@ -1861,7 +1954,6 @@ assign DEBUG_LED7 = 1'b1;
 assign DEBUG_LED8 = 1'b1;
 assign DEBUG_LED9 = 1'b1;
 assign DEBUG_LED10 = 1'b1;
-
 `endif
 
 //Flash Heart beat LED
@@ -1872,6 +1964,3 @@ assign Status_LED = HB_counter[23];  // Blink
 
 
 endmodule 
-
-
-

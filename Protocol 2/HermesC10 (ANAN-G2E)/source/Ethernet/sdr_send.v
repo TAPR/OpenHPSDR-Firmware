@@ -127,7 +127,7 @@ reg [7:0] port_index = 8'd0;
 reg send_response = 0;
 integer i;
 
-wire [7:0] number_Rx = NR;
+wire [7:0] number_Rx = NR[7:0];
 wire [31:0] clock_frequency = master_clock;
 
 //reg [25:0] epoch_min; // multiply by 60 to get epoch seconds
@@ -145,7 +145,7 @@ always @(posedge tx_clock)
 				udp_tx_request <= 1'b0;
 				send_response <= 1'b0;
 				byte_no <= 16'd0; 
-				sdr_send_port <= 16'd0;										// set base to 1024
+				sdr_send_port <= 16'd1024;	// set base to 1024
 				sp_fifo_rdreq <= 1'b0;
 				mic_fifo_rdreq <= 1'b0;
 				udp_tx_length <= 16'd0;

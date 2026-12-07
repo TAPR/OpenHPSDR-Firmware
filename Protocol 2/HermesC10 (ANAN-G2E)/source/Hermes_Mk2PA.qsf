@@ -28,7 +28,7 @@ set_global_assignment -name DEVICE 10CL040YF484I7G
 set_global_assignment -name TOP_LEVEL_ENTITY Hermes
 set_global_assignment -name ORIGINAL_QUARTUS_VERSION 8.1
 set_global_assignment -name PROJECT_CREATION_TIME_DATE "23:16:18  APRIL 18, 2011"
-set_global_assignment -name LAST_QUARTUS_VERSION "20.1.1 Lite Edition"
+set_global_assignment -name LAST_QUARTUS_VERSION "25.1std.0 Lite Edition"
 set_global_assignment -name PARTITION_NETLIST_TYPE SOURCE -section_id Top
 set_global_assignment -name PARTITION_COLOR 16764057 -section_id Top
 set_global_assignment -name LL_ROOT_REGION ON -section_id "Root Region"
@@ -59,6 +59,7 @@ set_global_assignment -name VERILOG_MACRO "HERMES_MK2PA=32'h00000001"
 set_location_assignment PIN_A10 -to DEBUG_LED6
 set_location_assignment PIN_A3 -to IO4
 set_location_assignment PIN_A4 -to IO8
+set_location_assignment PIN_V10 -to DRV_BIAS
 set_location_assignment PIN_A6 -to DEBUG_LED9
 set_location_assignment PIN_A7 -to DEBUG_LED8
 set_location_assignment PIN_A9 -to DEBUG_LED3
@@ -227,7 +228,7 @@ set_global_assignment -name VERILOG_FILE Rx_fifo_ctrl0.v
 set_global_assignment -name VERILOG_FILE Polyphase_FIR/firx2r2.v
 set_global_assignment -name QIP_FILE Polyphase_FIR/firram48.qip
 set_global_assignment -name VERILOG_FILE Polyphase_FIR/CicInterpM5.v
-set_global_assignment -name SDC_FILE Hermes.sdc
+set_global_assignment -name SDC_FILE Hermes_Mk2PA.sdc
 set_global_assignment -name QIP_FILE Tx1_IQ_fifo.qip
 set_global_assignment -name QIP_FILE sine_table_256.qip
 set_global_assignment -name QIP_FILE Rx_Audio_fifo.qip
@@ -298,4 +299,8 @@ set_global_assignment -name VERILOG_FILE sync.v
 set_global_assignment -name QIP_FILE PLL_IF.qip
 set_global_assignment -name QIP_FILE SP_fifo.qip
 set_global_assignment -name QIP_FILE tx_pll.qip
+
+set_global_assignment -name OPTIMIZATION_MODE "HIGH POWER EFFORT"
+set_global_assignment -name ALLOW_REGISTER_RETIMING OFF
+
 set_instance_assignment -name PARTITION_HIERARCHY root_partition -to | -section_id Top

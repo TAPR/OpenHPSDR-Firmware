@@ -126,9 +126,6 @@ localparam
 			
 reg [31:0] CC_sequence_number;
 reg [10:0] byte_number;
-reg [31:0] temp_Rx1_frequency;
-reg [31:0] temp_Rx2_frequency;
-reg [31:0] temp_Tx1_frequency;
 
 reg state;
 
