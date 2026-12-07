@@ -428,7 +428,19 @@
 					- changed version number to v11.1
 					- removed all max/min delay constraints in Angelis.sdc file, compiled
 					- retimed/recompiled iteratively until timing was closed
-					
+- - - - - -	- - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+		Feb 18	- ported v11.1 project code to Quartus Prime Lite v16.1 
+					- updated all megafunctions to v16.1 versions
+					- added PLL_IF/.c3 output (122.88 MHz, 45 degree phase shift) as DACD_clock
+					- moved temp_DACD out of C122_clk always block and put into its own always block using
+						DACD_clock as its ref clock
+					- added DACD_clock constraint to Angelia.sdc
+					- changed ref clock for DACD[*] data to DACD_clock in Angelia.sdc
+					- changed DACD assignment ref clock to DACD_clock in Angelia.v
+					- changed version number to v11.2
+					- removed all max/min constraints, compiled
+					- retimed/compiled interatively until timing closed
+										
 */
 
 module Angelia(
@@ -611,7 +623,7 @@ parameter M_TPD   = 4;
 parameter IF_TPD  = 2;
 
 localparam board_type = 8'h03;		  	// 00 for Metis, 01 for Hermes, 02 for Griffin, 03 for Angelia, and 05 for Orion
-parameter  Angelia_version = 8'd111;	// FPGA code version
+parameter  Angelia_version = 8'd112;	// FPGA code version
 parameter  protocol_version = 8'd33;	// openHPSDR protocol version implemented
 
 //--------------------------------------------------------------
@@ -667,10 +679,11 @@ assign CLRCOUT = CLRCLK;
 
 wire 	IF_locked;
 wire C122_cbrise;
+wire DACD_clock;
 
 // Generate CMCLK (12.288MHz), CBCLK(3.072MHz) and CLRCLK (48kHz) from 122.88MHz using PLL
 // NOTE: CBCLK is generated at 180 degress so that LRCLK occurs on negative edge of BCLK 
-PLL_IF PLL_IF_inst (.inclk0(_122MHz), .c0(CMCLK), .c1(CBCLK), .c2(CLRCLK), .locked(IF_locked));
+PLL_IF PLL_IF_inst (.inclk0(_122MHz), .c0(CMCLK), .c1(CBCLK), .c2(CLRCLK), .c3(DACD_clock),  .locked(IF_locked));
 
 pulsegen pulse  (.sig(CBCLK), .rst(IF_rst), .clk(!CMCLK), .pulse(C122_cbrise));  // pulse on rising edge of BCLK for Rx/Tx frequency calculations
 
@@ -1311,14 +1324,14 @@ sidetone sidetone_inst( .clock(CLRCLK), .enable(sidetone), .tone_freq(tone_freq)
 reg [15:0]temp_ADC[0:1];
 reg [15:0] temp_DACD;
 
-//always @ (posedge DACD_clock)
-//	temp_DACD <= {DACD/*C122_cordic_i_out[21:8]*/, 2'b0}; 
+always @ (posedge DACD_clock)
+	temp_DACD <= {DACD/*C122_cordic_i_out[21:8]*/, 2'b0}; 
 
 always @ (posedge C122_clk) 
 begin 
 
 	 //{DAC,x} <= {x, C122_cordic_i_out[21:8], 2'b0}; // make DACD 16-bits, use high bits for DACD
-	temp_DACD <= {DACD, 2'b00};
+	//temp_DACD <= {DACD, 2'b00};
 	
    if (RAND) begin	// RAND set so de-ramdomize
 		if (INA[0]) temp_ADC[0] <= {~INA[15:1],INA[0]};
@@ -1632,8 +1645,7 @@ cpl_cordic # (.IN_WIDTH(17))
 */
 
 
-//always @ (posedge DACD_clock)
-always @ (negedge _122MHz)
+always @ (posedge DACD_clock)
 	DACD <= IO4 ? C122_cordic_i_out[21:8] : 14'b0;   // select top 14 bits for DAC data // disable TX DAC if IO4 active
  
 
