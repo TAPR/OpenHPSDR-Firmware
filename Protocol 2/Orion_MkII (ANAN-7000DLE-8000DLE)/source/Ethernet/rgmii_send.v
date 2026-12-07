@@ -35,7 +35,6 @@ module rgmii_send (
   output PHY_TX_EN,              
   output PHY_TX_CLOCK,    
   input  PHY_CLK125,   
-  input  PHY_INT_N,              
   output PHY_RESET_N
   );
   

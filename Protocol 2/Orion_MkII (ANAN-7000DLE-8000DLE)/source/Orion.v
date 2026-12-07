@@ -523,6 +523,14 @@
 				      See 'Tx Power Control Using Attenuator.xlsx' for method of calculating values.
 		Mar  28  - Modified CC_encoder so that data is sent every mS if FPGA_PTT is active i.e. HW is transmitting.
 					  This is so that Thetis receives FWD and REV voltages fast enough to calculate SWR.
+
+2018	Dec  23 - (N1GP) Swapped Rx Left & Right audio out to be aligned with P1
+			 - Changed phy_cfg.v rx/tx clock skews from 40/77 to 40/40
+			 - Unfolded the for loops in Rx_specific_C&C.v for the 7rx's as a test, seemed to make an improvement
+			   need to revisit, perhaps use a generate there?
+			 - Changed receiver_inst1 to use fifo_clear1 -vs- fifo_clear for reseting it's DSP chain
+			 - Tweaked timings in SDC file to meet timing closure.
+			 - changed FW version number to v1.4
 					  
 
 */
@@ -733,7 +741,7 @@ parameter M_TPD   = 4;
 parameter IF_TPD  = 2;
 
 localparam board_type = 8'h05;		  	// 00 for Metis, 01 for Hermes, 02 for Griffin, 03 for Angelia, and 05 for Orion
-parameter  Orion_version = 8'd13;			// FPGA code version
+parameter  Orion_version = 8'd14;			// FPGA code version
 parameter  protocol_version = 8'd37;	// openHPSDR protocol version implemented
 
 //--------------------------------------------------------------
@@ -761,6 +769,7 @@ wire timer_reset = (HW_reset1 | HW_reset2 | HW_reset3 | HW_reset4);
 
 reg [27:0] sec_count;
 wire HW_timeout;
+`ifdef DONTDO
 always @ (posedge rx_clock)
 begin
 	if (HW_timer_enable) begin
@@ -772,7 +781,7 @@ begin
 end
 
  assign HW_timeout = (sec_count >= 28'd250_000_000) ? 1'd1 : 1'd0;   
-
+`endif
 
 
 //---------------------------------------------------------
@@ -833,7 +842,6 @@ network network_inst (
   .set_ip(set_ip),
   .assign_ip(assign_ip),
   .port_ID(port_ID), 
-  .oc(Open_Collector), 
   
   // outputs
   .clock_12_5MHz(clock_12_5MHz),
@@ -868,7 +876,6 @@ network network_inst (
   .PHY_DV(RX_DV),    					// use PHY_DV to be consistent with Metis            
   .PHY_RX_CLOCK(PHY_RX_CLOCK),         
   .PHY_CLK125(PHY_CLK125),           
-  .PHY_INT_N(PHY_INT_N),            
   .PHY_RESET_N(PHY_RESET_N),
   .PHY_MDIO(PHY_MDIO),             
   .PHY_MDC(PHY_MDC),
@@ -1071,7 +1078,7 @@ wire 			C122_run;
 
 		Rx_fifo Rx0_fifo_inst(.wrclk (C122_clk),.rdreq (fifo_rdreq[0]),.rdclk (tx_clock),.wrreq (Rx_fifo_wreq[0] && write_enable), 
 							 .data (Rx_fifo_data[0]), .q (Rx_data[0]), .wrfull(Rx_fifo_full[0]), .rdempty(Rx_fifo_empty),
-							 .rdusedw(Rx_used[0]), .aclr (IF_rst | Rx_fifo_clr[0] | !run | fifo_clear ));  											
+							 .rdusedw(Rx_used[0]), .aclr (IF_rst | Rx_fifo_clr[0] | !C122_run | fifo_clear ));  											
 							  
 		Rx_fifo_ctrl0 #(NR) Rx0_fifo_ctrl_inst( .reset(!C122_run || !C122_EnableRx0_7[0] ), .clock(C122_clk), .data_in_I(rx_I[1]), .data_in_Q(rx_Q[1]), // was rx_Q[1]
 							.spd_rdy(strobe[0]), .spd_rdy2(strobe[1]), .fifo_full(Rx_fifo_full[0]), .Rx_fifo_empty(C122_Rx_fifo_empty),  //.Rx_number(d),
@@ -1107,8 +1114,8 @@ Mux_clear Mux_clear_inst( .clock(C122_clk), .Mux(C122_SyncRx[0][1]), .phy_ready(
 													
 		assign  fifo_ready[1] = (Rx_used[1] > 12'd1427) ? 1'b1 : 1'b0;  // used to signal that fifo has enough data to send to PC
 
-generate
 genvar d;
+generate
 
 for (d = 2 ; d < NR; d++)
 	begin:p
@@ -1316,8 +1323,9 @@ byte_to_32bits #(1028) Audio_byte_to_32bits_inst
 wire [31:0] Rx_audio;
 assign Rx_audio = CW_PTT && (sidetone_level != 0) ? {prof_sidetone, prof_sidetone}  : LR_data;
 
-// send receiver audio to TLV320 in I2S format
-audio_I2S audio_I2S_inst (.run(run), .empty(Audio_empty), .BCLK(CBCLK), .rdusedw(Rx_Audio_Used), .LRCLK(CLRCLK), .data_in(Rx_audio), .data_out(CDIN), .get_data(get_audio_samples)); 
+// send receiver audio to TLV320 in I2S format, swap L&R
+audio_I2S audio_I2S_inst (.run(run), .empty(Audio_empty), .BCLK(CBCLK), .rdusedw(Rx_Audio_Used), .LRCLK(CLRCLK), .data_in({Rx_audio[15:0], Rx_audio[31:16]}), .data_out(CDIN), .get_data(get_audio_samples)); 
+//audio_I2S audio_I2S_inst (.run(run), .empty(Audio_empty), .BCLK(CBCLK), .rdusedw(Rx_Audio_Used), .LRCLK(CLRCLK), .data_in(Rx_audio), .data_out(CDIN), .get_data(get_audio_samples)); 
 
 
 //----------------------------------------------------
@@ -1515,8 +1523,8 @@ wire      [31:0] C122_phase_word[0:NR-1];
 wire [15:0] select_input_RX[0:NR-1];		// set receiver module input sources
 reg 		 			frequency_change[0:NR-1];  // bit set when frequency of Rx[n] changes
 
+genvar c;
 generate
-  genvar c;
   for (c = 0; c < NR; c++) 
    begin: MDC 
 	
@@ -1567,7 +1575,8 @@ cdc_sync #(32) Rx_freq6
 
 	receiver2 receiver_inst0(   
 	//control
-	.reset(fifo_clear || !C122_run || !C122_EnableRx0_7[0]),
+	//.reset(fifo_clear || !C122_run || !C122_EnableRx0_7[0]),
+	.reset(fifo_clear || !C122_run),
 	.clock(C122_clk),
 	.sample_rate(C122_SampleRate[0]),
 	.frequency(C122_frequency_HZ[0]),     // PC send phase word now
@@ -1582,7 +1591,8 @@ cdc_sync #(32) Rx_freq6
 
 	receiver2 receiver_inst1(   
 	//control
-	.reset(fifo_clear || !C122_run || !C122_EnableRx0_7[0]),  
+	//.reset(fifo_clear || !C122_run || !C122_EnableRx0_7[0]),  
+	.reset(fifo_clear1 || !C122_run),
 	.clock(C122_clk),
 	.sample_rate(C122_SampleRate[1]),
 	.frequency(C122_frequency_HZ[1]),     // PC send phase word now
@@ -1934,10 +1944,6 @@ wire 			 HW_reset2;
 wire 			 HW_reset3;
 wire 			 HW_reset4;
 wire 			 HW_timer_enable;
-wire 			 G_CC_seq_err;
-wire 			 HP_CC_seq_err;
-wire 			 TX_CC_seq_err;
-wire 			 RX_CC_seq_err;
 
 wire	Orion_micPTT_disable;
 wire	Orion_tip_ring_select;
@@ -1977,7 +1983,6 @@ General_CC #(1024) General_CC_inst // parameter is port number  ***** this data 
 			//	.Apollo_enable(Apollo_enable),	
 				.Alex_enable(Alex_enable),			
 				.data_ready(data_ready),
-				.G_CC_seq_err(G_CC_seq_err),
 				.HW_reset(HW_reset1),
 				.HW_timer_enable(HW_timer_enable)
 				);
@@ -2007,7 +2012,6 @@ High_Priority_CC #(1027, NR) High_Priority_CC_inst  // parameter is port number 
 			//	.User_Outputs(),
 			//	.Mercury_Attenuator(),	
 				.Alex_data_ready(Alex_data_ready),
-				.HP_CC_seq_err(HP_CC_seq_err),
 				.HW_reset(HW_reset2),
 				.DLE_outputs(DLE_outputs)
 			);
@@ -2059,7 +2063,6 @@ Tx_specific_CC #(1026)Tx_specific_CC_inst //   // parameter is port number  ****
 				.Orion_atten_Tx1(atten1_on_Tx),
 				.Orion_atten_Tx0(atten0_on_Tx),	
 				.data_ready(Tx_data_ready),
-				.TX_CC_seq_err(TX_CC_seq_err),
 				.HW_reset(HW_reset3)
 
 			);
@@ -2081,7 +2084,6 @@ Rx_specific_CC #(1025, NR) Rx_specific_CC_inst // parameter is port number
 				.EnableRx0_7(EnableRx0_7),
 				.Rx_data_ready(Rx_data_ready),
 				.Mux(Mux),
-				.RX_CC_seq_err(RX_CC_seq_err),
 				.HW_reset(HW_reset4)
 			);			
 			

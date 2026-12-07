@@ -269,7 +269,6 @@ set_global_assignment -name VERILOG_FILE Ethernet/rgmii_recv.v
 set_global_assignment -name VERILOG_FILE iambic.v
 set_global_assignment -name VERILOG_FILE Ethernet/udp_send.v
 set_global_assignment -name VERILOG_FILE Ethernet/udp_recv.v
-set_global_assignment -name VERILOG_FILE Ethernet/tx_pll.v
 set_global_assignment -name VERILOG_FILE Ethernet/sync.v
 set_global_assignment -name VERILOG_FILE Ethernet/sdr_send.v
 set_global_assignment -name VERILOG_FILE Ethernet/sdr_receive.v
@@ -304,9 +303,7 @@ set_global_assignment -name VERILOG_FILE Attenuator.v
 set_global_assignment -name VERILOG_FILE ASMI.v
 set_global_assignment -name VERILOG_FILE Led_control.v
 set_global_assignment -name VERILOG_FILE Led_flash.v
-set_global_assignment -name VERILOG_FILE MDIO.v
 set_global_assignment -name VERILOG_FILE ASMI_interface.v
-set_global_assignment -name VERILOG_FILE DHCP.v
 set_global_assignment -name VERILOG_FILE EEPROM.v
 set_global_assignment -name VERILOG_FILE EPCS_fifo.v
 set_global_assignment -name VERILOG_FILE Apollo.v
@@ -339,7 +336,6 @@ set_global_assignment -name VERILOG_FILE General_CC.v
 set_global_assignment -name QIP_FILE Polyphase_FIR/firram48.qip
 set_global_assignment -name QIP_FILE Ethernet/Rx_mux.qip
 set_global_assignment -name CDF_FILE Chain1.cdf
-set_global_assignment -name QIP_FILE Ethernet/tx_pll.qip
 set_global_assignment -name QIP_FILE C122_PLL.qip
 set_global_assignment -name QIP_FILE EXT_C10_PLL.qip
 set_global_assignment -name QIP_FILE C10_PLL.qip
@@ -354,4 +350,5 @@ set_global_assignment -name SEARCH_PATH Ethernet/
 set_global_assignment -name SEARCH_PATH I2S_receive_test/output_files/
 set_global_assignment -name SEARCH_PATH Polyphase_FIR/
 set_global_assignment -name SEARCH_PATH polyphase_fir/
+
 set_instance_assignment -name PARTITION_HIERARCHY root_partition -to | -section_id Top

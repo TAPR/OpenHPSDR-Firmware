@@ -36,7 +36,6 @@ module phy_cfg(
   input clock,        //2.5 MHZ
   input init_request,
   input allow_1Gbit,  //speed selection jumper: open 
-  input reg [7:0] oc,
 
   //output
   output reg [1:0] speed,
@@ -56,14 +55,11 @@ module phy_cfg(
 wire [15:0] values [8:0];
 assign values[8] = {6'b0, allow_1Gbit, 9'b0};
 assign values[7] = 16'h8104;
-assign values[6] = {8'h40, 8'h77};  //rx and tx clock delay, in 0.12 ns units to reg 104h, changed 25 Sept
-//assign values[6] = {8'h40,txc,txctl};
+assign values[6] = 16'h4040;  //rx and tx clock delay, in 0.12 ns units to reg 104h, changed 25 Sept
 assign values[5] = 16'h8105;
-assign values[4] = 16'h0000;			// no Rx pad skews, reg 105h		
-//assign values[4] = rxpad;
+assign values[4] = 16'h4444;			// no Rx pad skews, reg 105h		
 assign values[3] = 16'h8106;
 assign values[2] = 16'h7777;			// no Tx pad skews, reg 106h, added 25th Sept
-//assign values[2] = txpad;
 assign values[1] = 16'h1300;
 assign values[0] = 16'hxxxx;
 
@@ -82,12 +78,6 @@ assign addresses[0] = 31;
 
 reg [3:0] word_no; 
 
-/*
-reg [3:0] txc = 4'h7;
-reg [3:0] txctl = 4'h7;
-reg [15:0] rxpad = 16'h0000;
-reg [15:0] txpad = 16'h7777;
-*/
 
 //-----------------------------------------------------------------------------
 //                            state machine
@@ -105,43 +95,11 @@ reg rd_request, wr_request;
 //state machine  
 localparam READING = 1'b0, WRITING = 1'b1;  
 reg state = READING;  
-reg last_oc = 0;  
-
 
 always @(posedge clock)  
   begin
-/*
-  if (last_oc != oc[1]) begin
-	if (oc[1] == 1'b1) begin
-		if (oc[3:2] == 2'b00) begin
-			txc <= {oc[4],oc[5],oc[6],oc[7]};
-		end
-		else if (oc[3:2] == 2'b10) begin
-			txctl <= {oc[4],oc[5],oc[6],oc[7]};
-		end
-		else if (oc[3:2] == 2'b01) begin
-			rxpad <= 16'h0000;
-			txpad <= 16'h0000;
-		end
-		else if (oc[3:2] == 2'b11) begin
-			rxpad <= 16'h7777;
-			txpad <= 16'h7777;
-		end
-		init_required <= 1;
-	end
-	last_oc <= oc[1];
-  end
-*/
-
-  if (init_request || (allow_1Gbit != last_allow_1Gbit)) begin
-	init_required <= 1;
-/*
-	txc <= 4'h7;
-	txctl <= 4'h7;
-	rxpad <= 16'h0000;
-	txpad <= 16'h7777;
-*/
-  end
+  if (init_request || (allow_1Gbit != last_allow_1Gbit)) 
+    init_required <= 1;
   
   if (ready)
     case (state)

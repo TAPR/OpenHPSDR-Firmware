@@ -96,7 +96,6 @@ module High_Priority_CC
 				output reg  [7:0]User_Outputs,
 				output reg  [7:0]Mercury_Attenuator,				
 				output reg Alex_data_ready,
-				output  HP_CC_seq_err,
 				output  HW_reset,
 				output reg  [7:0]DLE_outputs  // XVTR_enable & IO1 output
 				
@@ -110,7 +109,6 @@ localparam
 				PROCESS = 1'd1;
 			
 reg [31:0] CC_sequence_number;
-reg [31:0] last_CC_sequence_number;
 reg [10:0] byte_number;
 reg state;
 
@@ -138,7 +136,6 @@ begin
 				begin
 				byte_number <= 11'd1;
 				Alex_data_ready <= 1'b0;
-				HP_CC_seq_err <= 1'b0;
 				CC_sequence_number <= {CC_sequence_number[31-8:0], udp_rx_data};  //save MSB of sequence number
 				state <= PROCESS;
 				end 
@@ -195,7 +192,7 @@ begin
 						  22: temp_Rx_frequency3 [23:16] <= udp_rx_data;
 						  23: temp_Rx_frequency3 [15:8]  <= udp_rx_data;
 						  24: temp_Rx_frequency3 [7:0]   <= udp_rx_data; 
-
+						 
 						  25: temp_Rx_frequency4 [31:24] <= udp_rx_data; 
 						  26: temp_Rx_frequency4 [23:16] <= udp_rx_data;
 						  27: temp_Rx_frequency4 [15:8]  <= udp_rx_data;
@@ -223,7 +220,6 @@ begin
 								Rx_frequency[1] <= temp_Rx_frequency1;
 								Rx_frequency[2] <= temp_Rx_frequency2;					
 								Rx_frequency[3] <= temp_Rx_frequency3;		
-
 								Rx_frequency[4] <= temp_Rx_frequency4;
 								Rx_frequency[5] <= temp_Rx_frequency5;
 								Rx_frequency[6] <= temp_Rx_frequency6;
@@ -253,11 +249,7 @@ begin
 									//HW_reset <= 1'b0;
 								end
 										  
-			   default: if (byte_number > 11'd1443) begin
-						state <= IDLE;  
-						if (CC_sequence_number != (last_CC_sequence_number + 32'd1)) HP_CC_seq_err <= 1'b1;
-						last_CC_sequence_number <= CC_sequence_number;
-					end
+			   default: if (byte_number > 11'd1443) state <= IDLE;  
 			   endcase  
 		  
 				byte_number <= byte_number + 11'd1;

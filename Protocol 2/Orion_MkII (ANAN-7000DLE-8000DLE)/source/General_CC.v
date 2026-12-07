@@ -69,7 +69,6 @@ module General_CC
 				output reg Apollo_enable,	
 				output reg [7:0] Alex_enable,			
 				output reg data_ready,
-				output G_CC_seq_err,
 				output HW_reset,
 				output reg HW_timer_enable
 			);
@@ -82,7 +81,6 @@ localparam
 				END = 2'd2;
 			
 reg [31:0] CC_sequence_number;
-reg [31:0] last_CC_sequence_number;
 reg [7:0] byte_number;
 reg [1:0] state;
 
@@ -95,7 +93,6 @@ begin
 				begin
 				byte_number <= 8'd1;
 				data_ready <= 1'b0;
-				G_CC_seq_err <= 1'b0;
 				CC_sequence_number[31:24] <= udp_rx_data;  //save MSB of sequence number
 				state <= PROCESS;
 				end 
@@ -157,11 +154,7 @@ begin
 								data_ready 		<= 1'b0;
 							end 
 									  
-			   default: if (byte_number > 8'd59) begin
-					state <= IDLE; 
-					if (CC_sequence_number != (last_CC_sequence_number + 32'd1)) G_CC_seq_err <= 1'b1;
-					last_CC_sequence_number <= CC_sequence_number;
-				end
+			   default: if (byte_number > 8'd59) state <= IDLE; 
 			   endcase  
 		  
 				byte_number <= byte_number + 8'd1;

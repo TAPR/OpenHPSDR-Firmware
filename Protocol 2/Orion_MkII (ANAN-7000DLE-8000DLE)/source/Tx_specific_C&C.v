@@ -116,7 +116,6 @@ module Tx_specific_CC
 				output reg MICBIAS_ENABLE,
 				output reg [4:0]Orion_atten_Tx1,
 				output reg [4:0]Orion_atten_Tx0,
-				output reg TX_CC_seq_err,
 				output reg data_ready,
 				output  HW_reset
 
@@ -129,7 +128,6 @@ localparam
 				PROCESS = 1'd1;
 			
 reg [31:0] CC_sequence_number;
-reg [31:0] last_CC_sequence_number;
 reg [10:0] byte_number;
 reg [31:0] temp_Rx1_frequency;
 reg [31:0] temp_Rx2_frequency;
@@ -145,7 +143,6 @@ begin
       IDLE:	
 				begin
 				data_ready <= 0;
-				TX_CC_seq_err <= 0;
 			//	HW_reset <= 1'b1;
 				byte_number <= 11'd1;    // since byte 0 is received here 
 				CC_sequence_number <= {CC_sequence_number[31-8:0], udp_rx_data};  //save MSB of sequence number
@@ -198,11 +195,7 @@ begin
 							//	HW_reset <= 1'b0;
 							end 
 									  
-			   default: if (byte_number > 11'd59) begin  // change this when increasing data size
-					state <= IDLE; 
-					if (CC_sequence_number != (last_CC_sequence_number + 32'd1)) TX_CC_seq_err <= 1'b1;
-					last_CC_sequence_number <= CC_sequence_number;
-				end
+			   default: if (byte_number > 11'd59) state <= IDLE;  // change this when increasing data size
 			   endcase  
 		  
 				byte_number <= byte_number + 11'd1;
