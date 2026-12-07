@@ -395,6 +395,13 @@
 					- changed phase shift of PLL_IF/.c3 to 15 degrees 
 					- changed version number to v0.6
 					- removed all max/min delay constraints, compiled, retimed
+		Feb 10	- re-instated software-selectable ADC/DDC assignments
+					- changed ref clock for DACD[*] output delay constraints to DACD_clock in Orion.sdc
+					- changed protocol document number to v3.3
+					- changed version number to 0.7
+					- removed all max/min delay contraints, compiled
+					- retimed and compiled iteratively until timing was met
+					
 					
 					
 */
@@ -587,8 +594,8 @@ parameter M_TPD   = 4;
 parameter IF_TPD  = 2;
 
 localparam board_type = 8'h04;		  	// 00 for Metis, 01 for Hermes, 02 for Griffin, 03 for Angelia, and 05 for Orion
-parameter  Orion_version = 8'd6;			// FPGA code version
-parameter  protocol_version = 8'd27;	// openHPSDR protocol version implemented
+parameter  Orion_version = 8'd7;			// FPGA code version
+parameter  protocol_version = 8'd33;	// openHPSDR protocol version implemented
 
 //--------------------------------------------------------------
 // Reset Lines - C122_rst, IF_rst, SPI_Alex_reset
@@ -1332,8 +1339,8 @@ wire      [15:0] C122_SampleRate[0:NR-1];
 wire       [7:0] C122_RxADC[0:NR-1];
 wire       [7:0] C122_SyncRx[0:NR-1];
 wire      [31:0] C122_phase_word[0:NR-1]; 
-//wire [15:0] select_input_RX[0:NR-1];		// set receiver module input sources
-wire [15:0] select_input_RX1;					// set receiver module input source for RX1
+wire [15:0] select_input_RX[0:NR-1];		// set receiver module input sources
+//wire [15:0] select_input_RX1;					// set receiver module input source for RX1
 
 reg 		 			frequency_change[0:NR-1];  // bit set when frequency of Rx[n] changes
 
@@ -1397,7 +1404,7 @@ cdc_sync #(32) Rx_freq6
 (.siga(Rx_frequency[6]), .rstb(C122_rst), .clkb(C122_clk), .sigb(C122_frequency_HZ[6]));	
 
 
-//assign select_input_RX[0] = C122_RxADC[0] == 8'd2 ? temp_DACD : (C122_RxADC[0] == 8'd1 ? temp_ADC[1] : temp_ADC[0]); 
+assign select_input_RX[0] = C122_RxADC[0] == 8'd2 ? temp_DACD : (C122_RxADC[0] == 8'd1 ? temp_ADC[1] : temp_ADC[0]); 
 //assign select_input_RX[0] = C122_RxADC[0] == 8'd1 ? temp_ADC[1] : temp_ADC[0]; 
 
 	receiver2 receiver_inst0(   
@@ -1408,14 +1415,14 @@ cdc_sync #(32) Rx_freq6
 	.frequency(C122_frequency_HZ[0]),     // PC send phase word now
 	.out_strobe(strobe[0]),
 	//input
-	.in_data(temp_ADC[0]/*select_input_RX[0]*/),
+	.in_data(select_input_RX[0]),
 	//output
 	.out_data_I(rx_I[0]),
 	.out_data_Q(rx_Q[0])
 	);
 
-//assign select_input_RX[1] = C122_RxADC[1] == 8'd2 ? DAC : (C122_RxADC[1] == 8'd1 ? temp_ADC[1] : temp_ADC[0]); 
-assign select_input_RX1 = FPGA_PTT ? temp_DACD : temp_ADC[1];
+assign select_input_RX[1] = C122_RxADC[1] == 8'd2 ? temp_DACD : (C122_RxADC[1] == 8'd1 ? temp_ADC[1] : temp_ADC[0]); 
+//assign select_input_RX1 = FPGA_PTT ? temp_DACD : temp_ADC[1];
 	
 	receiver2 receiver_inst1(   
 	//control
@@ -1425,13 +1432,13 @@ assign select_input_RX1 = FPGA_PTT ? temp_DACD : temp_ADC[1];
 	.frequency(C122_frequency_HZ[1]),     // PC send phase word now
 	.out_strobe(strobe[1]),
 	//input
-	.in_data(select_input_RX1),
+	.in_data(select_input_RX[1]),
 	//output
 	.out_data_I(rx_I[1]),
 	.out_data_Q(rx_Q[1])
 	);
 
-	//assign select_input_RX[2] = C122_RxADC[2] == 8'd2 ? temp_DACD : (C122_RxADC[2] == 8'd1 ? temp_ADC[1] : temp_ADC[0]); 
+	assign select_input_RX[2] = C122_RxADC[2] == 8'd2 ? temp_DACD : (C122_RxADC[2] == 8'd1 ? temp_ADC[1] : temp_ADC[0]); 
 
 	receiver2 receiver_inst2(   
 	//control
@@ -1441,13 +1448,13 @@ assign select_input_RX1 = FPGA_PTT ? temp_DACD : temp_ADC[1];
 	.frequency(C122_frequency_HZ[2]),     // PC send phase word now
 	.out_strobe(strobe[2]),
 	//input
-	.in_data(temp_ADC[0]/*select_input_RX[2]*/),
+	.in_data(select_input_RX[2]),
 	//output
 	.out_data_I(rx_I[2]),
 	.out_data_Q(rx_Q[2])
 	);
 	
-//assign select_input_RX[3] = C122_RxADC[3] == 8'd2 ? temp_DACD : (C122_RxADC[3] == 8'd1 ? temp_ADC[1] : temp_ADC[0]); 
+assign select_input_RX[3] = C122_RxADC[3] == 8'd2 ? temp_DACD : (C122_RxADC[3] == 8'd1 ? temp_ADC[1] : temp_ADC[0]); 
 
 	receiver2 receiver_inst3(   
 	//control
@@ -1457,13 +1464,13 @@ assign select_input_RX1 = FPGA_PTT ? temp_DACD : temp_ADC[1];
 	.frequency(C122_frequency_HZ[3]),     // PC send phase word now
 	.out_strobe(strobe[3]),
 	//input
-	.in_data(temp_ADC[1]/*select_input_RX[3]*/),
+	.in_data(select_input_RX[3]),
 	//output
 	.out_data_I(rx_I[3]),
 	.out_data_Q(rx_Q[3])
 	);	
 	
-//assign select_input_RX[4] = C122_RxADC[4] == 8'd2 ? temp_DACD : (C122_RxADC[4] == 8'd1 ? temp_ADC[1] : temp_ADC[0]); 
+assign select_input_RX[4] = C122_RxADC[4] == 8'd2 ? temp_DACD : (C122_RxADC[4] == 8'd1 ? temp_ADC[1] : temp_ADC[0]); 
 
 	receiver2 receiver_inst4(   
 	//control
@@ -1473,14 +1480,14 @@ assign select_input_RX1 = FPGA_PTT ? temp_DACD : temp_ADC[1];
 	.frequency(C122_frequency_HZ[4]),     // PC send phase word now
 	.out_strobe(strobe[4]),
 	//input
-	.in_data(temp_ADC[1]/*select_input_RX[4]*/),
+	.in_data(select_input_RX[4]),
 	//output
 	.out_data_I(rx_I[4]),
 	.out_data_Q(rx_Q[4])
 	);	
 
 	
-//assign select_input_RX[5] = C122_RxADC[5] == 8'd2 ? temp_DACD : (C122_RxADC[5] == 8'd1 ? temp_ADC[1] : temp_ADC[0]); 
+assign select_input_RX[5] = C122_RxADC[5] == 8'd2 ? temp_DACD : (C122_RxADC[5] == 8'd1 ? temp_ADC[1] : temp_ADC[0]); 
 
 	receiver2 receiver_inst5(   
 	//control
@@ -1490,14 +1497,14 @@ assign select_input_RX1 = FPGA_PTT ? temp_DACD : temp_ADC[1];
 	.frequency(C122_frequency_HZ[5]),     // PC send phase word now
 	.out_strobe(strobe[5]),
 	//input
-	.in_data(temp_ADC[1]/*select_input_RX[5]*/),
+	.in_data(select_input_RX[5]),
 	//output
 	.out_data_I(rx_I[5]),
 	.out_data_Q(rx_Q[5])
 	);	
 	
 	
-//assign select_input_RX[6] = C122_RxADC[6] == 8'd2 ? temp_DACD : (C122_RxADC[6] == 8'd1 ? temp_ADC[1] : temp_ADC[0]); 
+assign select_input_RX[6] = C122_RxADC[6] == 8'd2 ? temp_DACD : (C122_RxADC[6] == 8'd1 ? temp_ADC[1] : temp_ADC[0]); 
 
 	receiver2 receiver_inst6(   
 	//control
@@ -1507,7 +1514,7 @@ assign select_input_RX1 = FPGA_PTT ? temp_DACD : temp_ADC[1];
 	.frequency(C122_frequency_HZ[6]),     // PC send phase word now
 	.out_strobe(strobe[6]),
 	//input
-	.in_data(temp_ADC[1]/*select_input_RX[6]*/),
+	.in_data(select_input_RX[6]),
 	//output
 	.out_data_I(rx_I[6]),
 	.out_data_Q(rx_Q[6])
