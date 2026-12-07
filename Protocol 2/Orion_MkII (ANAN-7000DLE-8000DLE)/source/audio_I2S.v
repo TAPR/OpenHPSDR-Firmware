@@ -70,8 +70,8 @@ reg shift = 0;
 
 // (N1GP) below is an attempt to prevent pops/clicks occurring as a result of
 // the audio fifo temporarily going empty, ramps are ~ 5.33ms
-always @ (posedge BCLK)
-if (LRCLK) begin 
+always @ (posedge LRCLK)
+begin 
 	if (!run) begin
 		ramp_dir <= 2'd0;
 		ramp_count <= 15'd0;
@@ -120,7 +120,7 @@ end
 
 always @ (posedge BCLK)
 begin 
-//	if(!empty)		// only run code if fifo has data available
+	if(!empty)		// only run code if fifo has data available
 	begin
 		case (state)
 

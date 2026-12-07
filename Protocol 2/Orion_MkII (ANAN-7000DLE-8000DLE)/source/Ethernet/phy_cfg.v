@@ -55,7 +55,9 @@ module phy_cfg(
 wire [15:0] values [8:0];
 assign values[8] = {6'b0, allow_1Gbit, 9'b0};
 assign values[7] = 16'h8104;
-assign values[6] = 16'h4040;  //rx and tx clock delay, in 0.12 ns units to reg 104h, changed 25 Sept
+assign values[6] = 16'h8070;  //rx and tx clock delay, in 0.12 ns units to reg 104h, changed 25 Sept
+//Mostly OK, Seq=> 1,65 on RX assign values[6] = 16'ha077;  //rx and tx clock delay, in 0.12 ns units to reg 104h, changed 25 Sept
+//OK,1.5k Seq=>59 assign values[6] = 16'h9070;  //rx and tx clock delay, in 0.12 ns units to reg 104h, changed 25 Sept
 assign values[5] = 16'h8105;
 assign values[4] = 16'h4444;			// no Rx pad skews, reg 105h		
 assign values[3] = 16'h8106;

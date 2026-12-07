@@ -204,7 +204,7 @@ set_max_delay -from network_inst|rgmii_send_inst|tx_pll_inst|altpll_component|au
 set_max_delay -from tx_clock -to network_inst|rgmii_send_inst|tx_pll_inst|altpll_component|auto_generated|pll1|clk[0] 18
 set_max_delay -from tx_clock -to tx_clock 18
 set_max_delay -from network_inst|rgmii_send_inst|tx_pll_inst|altpll_component|auto_generated|pll1|clk[0] -to PHY_TX_CLOCK 9
-#set_max_delay -from PHY_RX_CLOCK -to PHY_RX_CLOCK 9
+set_max_delay -from PHY_RX_CLOCK -to PHY_RX_CLOCK 9
 
 #**************************************************************
 # Set Multicycle Path
