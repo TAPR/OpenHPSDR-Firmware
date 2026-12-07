@@ -385,7 +385,7 @@ localparam board_type = 8'd20;		  	// 20 Hermes with MK2PA board
 localparam board_type = 8'd01;		  	// 00 for Metis, 01 for Hermes, 02 for ANAN-10E, 03 for Angelia, and 05 for Orion
 `endif
 parameter  Hermes_version = 8'd111;	// FPGA code version
-parameter  beta_version = 8'd0;	// Should be 0 for official release
+parameter  beta_version = 8'd1;	// Should be 0 for official release
 parameter  protocol_version = 8'd44;	// openHPSDR protocol version implemented
 
 //--------------------------------------------------------------

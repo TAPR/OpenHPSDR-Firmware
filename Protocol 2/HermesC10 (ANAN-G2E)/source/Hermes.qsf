@@ -38,7 +38,7 @@ set_global_assignment -name MAX_CORE_JUNCTION_TEMP 85
 set_global_assignment -name DEVICE_FILTER_PACKAGE FBGA
 set_global_assignment -name DEVICE_FILTER_PIN_COUNT 484
 set_global_assignment -name USE_CONFIGURATION_DEVICE ON
-set_global_assignment -name SEED 2
+set_global_assignment -name SEED 3
 set_instance_assignment -name CLOCK_SETTINGS IFCLK -to IFCLK
 set_instance_assignment -name CLOCK_SETTINGS CMCLK -to CMCLK
 set_instance_assignment -name CLOCK_SETTINGS CBCLK -to CBCLK
