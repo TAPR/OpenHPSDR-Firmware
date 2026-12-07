@@ -185,9 +185,6 @@ set_max_delay -from LTC2208_122MHz -to LTC2208_122MHz 17
 set_max_delay -from network_inst|rgmii_send_inst|tx_pll_inst|altpll_component|auto_generated|pll1|clk[0] -to tx_clock 19
 set_max_delay -from network_inst|rgmii_send_inst|tx_pll_inst|altpll_component|auto_generated|pll1|clk[0] -to network_inst|rgmii_send_inst|tx_pll_inst|altpll_component|auto_generated|pll1|clk[0] 19
 
-###########
-#set_max_delay -from PHY_RX_CLOCK -to PHY_RX_CLOCK 9
-###########
 
 set_max_delay -from PLL_IF_inst|altpll_component|auto_generated|pll1|clk[3] -to PLL_IF_inst|altpll_component|auto_generated|pll1|clk[3] 10
 

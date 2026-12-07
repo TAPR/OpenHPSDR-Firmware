@@ -401,6 +401,14 @@
 					- changed version number to 0.7
 					- removed all max/min delay contraints, compiled
 					- retimed and compiled iteratively until timing was met
+		Mar 6		- modified the Rx FIFO megafunctions by selecting the "Add an extra MSB to usedw port(s)" option to
+						to keep the "used word" counter from going to zero when/if the FIFO becomes completely 
+						full, to avoid Rx IQ data halts that occurred in previous firmware versions when the 
+						Rx FIFO became full
+					- changed variable length of Rx_used variable in Orion.v to 12 bits vs 11 bits previously
+					- changed version number to v0.8
+					- removed all max/min delay constraints in Orion.sdc, compiled
+					- retimed & compiled iteratively until timing closed
 					
 					
 					
@@ -594,7 +602,7 @@ parameter M_TPD   = 4;
 parameter IF_TPD  = 2;
 
 localparam board_type = 8'h04;		  	// 00 for Metis, 01 for Hermes, 02 for Griffin, 03 for Angelia, and 05 for Orion
-parameter  Orion_version = 8'd7;			// FPGA code version
+parameter  Orion_version = 8'd8;			// FPGA code version
 parameter  protocol_version = 8'd33;	// openHPSDR protocol version implemented
 
 //--------------------------------------------------------------
@@ -909,7 +917,7 @@ endgenerate
 wire 			Rx_fifo_wreq[0:NR-1];
 wire  [7:0] Rx_fifo_data[0:NR-1];
 wire        Rx_fifo_full[0:NR-1];
-wire [10:0] Rx_used[0:NR-1];
+wire [11:0] Rx_used[0:NR-1];
 wire        Rx_fifo_clr[0:NR-1];
 wire 			Rx_fifo_empty;
 wire 			fifo_clear;
