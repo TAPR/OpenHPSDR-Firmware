@@ -372,8 +372,7 @@
 					- changed version number to 0.3
 		Jan 2		- fixed reverse logic tip/ring select bug in mic PTT code
 					- closed timing
-					- changed version number to 0.4
-					
+					- changed version number to 0.4					
 		Jan 18 	- hard coded inputs for the receiver modules as follows:
 							temp_ADC[0] -> DDC0 
 							temp_DACD   -> DDC1
@@ -383,13 +382,21 @@
 							temp_ADC[1]	-> DDC5
 							temp_ADC[1] -> DDC6
 					- removed code referencing input switching options for the receiver modules
-					- added input switching option for DDC2 only (temp_DACD or temp_ADC[1]) to allow both 
+					- added input switching option for DDC1 only (temp_DACD or temp_ADC[1]) to allow both 
 						Diversity and PureSignal operations
 					- changed phase shift for PLL_IF/.c3 to 180 degrees
 				   - changed version number to v0.5
-					- closed timing
+					- closed timing					
+			Feb 6 - replaced Ethernet folder with the Ethernet folder from Angelia_NP_v10.6
+						to capture changes to DHCP code that fix DHCP lease renewal issues
+					- changed lines 599 and 652 in Orion.v for new DHCP lease renewal code	
+					- removed debounced_PTT as input from FPGA_PTT assignment statement, to fix possible pop/click
+						audio generation on Rx-to-Tx transitions
+					- changed phase shift of PLL_IF/.c3 to 15 degrees 
+					- changed version number to v0.6
+					- removed all max/min delay constraints, compiled, retimed
 					
-
+					
 */
 
 module Orion(
@@ -580,7 +587,7 @@ parameter M_TPD   = 4;
 parameter IF_TPD  = 2;
 
 localparam board_type = 8'h04;		  	// 00 for Metis, 01 for Hermes, 02 for Griffin, 03 for Angelia, and 05 for Orion
-parameter  Orion_version = 8'd5;			// FPGA code version
+parameter  Orion_version = 8'd6;			// FPGA code version
 parameter  protocol_version = 8'd27;	// openHPSDR protocol version implemented
 
 //--------------------------------------------------------------
@@ -592,8 +599,8 @@ wire SPI_Alex_rst;
 wire C122_rst;
 wire SPI_clk;
 	
-assign IF_rst = (network_state < 4'h8);  // hold code in reset until Ethernet code is running.
-
+//assign IF_rst = (network_state < 4'h8);  // hold code in reset until Ethernet code is running.
+assign IF_rst = network_state; 
 
 // transfer IF_rst to 122.88MHz clock domain to generate C122_rst
 cdc_sync #(1)
@@ -638,14 +645,15 @@ wire C122_cbrise;
 
 // Generate CMCLK (12.288MHz), CBCLK(3.072MHz) and CLRCLK (48kHz) from 122.88MHz using PLL
 // NOTE: CBCLK is generated at 180 degress so that LRCLK occurs on negative edge of BCLK 
-PLL_IF PLL_IF_inst (.inclk0(_122MHz), .c0(CMCLK), .c1(CBCLK), .c2(CLRCLK), .c3(_122_90), .locked());
+PLL_IF PLL_IF_inst (.inclk0(_122MHz), .c0(CMCLK), .c1(CBCLK), .c2(CLRCLK), .c3(DACD_clock), .locked());
 
 pulsegen pulse  (.sig(CBCLK), .rst(IF_rst), .clk(!CMCLK), .pulse(C122_cbrise));  // pulse on rising edge of BCLK for Rx/Tx frequency calculations
 
 //-----------------------------------------------------------------------------
 //                           network module
 //-----------------------------------------------------------------------------
-wire [4:0] network_state;
+//wire [4:0] network_state;
+wire network_state;
 wire speed_1Gbit;
 wire clock_12_5MHz;
 wire [7:0] network_status;
@@ -1280,7 +1288,7 @@ reg [15:0]temp_ADC[0:1];
 reg [15:0] temp_DACD;
 //reg [15:0] x;
 
-always @ (posedge _122_90)
+always @ (posedge DACD_clock)
 	temp_DACD <= {C122_cordic_i_out[21:8], 2'b0}; 
 
 
@@ -1598,7 +1606,7 @@ cpl_cordic # (.IN_WIDTH(17))
         = cos(f1 + f2) + j sin(f1 + f2)
 */
 
-always @ (posedge _122MHz)
+always @ (posedge DACD_clock)
 	DACD <= IO4 ? C122_cordic_i_out[21:8] : 14'b0;   // select top 14 bits for DAC data // disable TX DAC if IO4 active
  
 
@@ -1993,7 +2001,7 @@ debounce de_IO5	(.clean_pb(debounce_IO5),	.pb(!IO5), 		 .clk(CMCLK));
 
 */
 
-wire _122_90;
+wire DACD_clock;
 wire ext_locked;
 wire osc_10MHZ; 
 
