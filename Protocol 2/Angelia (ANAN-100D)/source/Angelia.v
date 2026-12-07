@@ -503,6 +503,9 @@
 2019	Mar 30 - (N1GP) Changed to 4 rx's as it's easier to compile and make timing.
 			   Upgraded to Quartus 18.1
 			 - Changed FW version number to v1.18
+
+2019	Apr 15 - (N1GP) Fixed Mic Boost (and other) issues in TLV320_SPI
+			 - Changed FW version number to v1.19
 */
 
 module Angelia(
@@ -686,7 +689,7 @@ parameter M_TPD   = 4;
 parameter IF_TPD  = 2;
 
 localparam board_type = 8'h03;		  	// 00 for Metis, 01 for Hermes, 02 for Griffin, 03 for Angelia, and 05 for Orion
-parameter  Angelia_version = 8'd118;	// FPGA code version
+parameter  Angelia_version = 8'd119;	// FPGA code version
 parameter  protocol_version = 8'd38;	// openHPSDR protocol version implemented
 
 //--------------------------------------------------------------
