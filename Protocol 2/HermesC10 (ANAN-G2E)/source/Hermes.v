@@ -218,6 +218,9 @@
 2026	Sep 20 - (N1GP) Added a 3 stage CDC multi-clock transfer per AI recommendations to improve
                         clock separation and per build robustness (cdc_mcp_3stage).
 
+2026	Sep 30 - (N1GP) Cleared the DF bit in ip_send.v and added back the incrementing ip_id
+                        for better debugging capability.
+
 					You can get rid of the annoying critical warnings on the Data[1]/ASDO, FLASH_nCE/nCSO, DCLK and Data[0] pins by going into the <Device and Pin Options> 
 					dialog (under <Assignments><Device>) and changing those four pins to "Use as regular I/O".
 					Cyclone II devices required them to be set here, but in Cyclone III and later, they are used directly by the ASMI module.
@@ -350,7 +353,6 @@ localparam FULLSCALE_16BIT      = 17'd65536;
 localparam CLIP_MAX_17BIT       = 17'd65535;
 localparam FIFO_READY_THRESHOLD = 12'd1427;
 localparam LED_MAX_POSN         = 5'h13;
-localparam HW_TIMEOUT_COUNT     = 28'd250_000_000;
 
 assign USEROUT0 = run ? Open_Collector[1] : 1'b0;					
 assign USEROUT1 = run ? Open_Collector[2] : 1'b0;   				
@@ -372,7 +374,7 @@ assign  DRV_BIAS = ~FPGA_PTT;                        // drive bias switching, lo
 assign  IO1 = 1'b0;  						// low to enable, high to mute
 
 localparam NR = 2; 							// number of receivers to implement
-localparam master_clock = 122880000; 	// DSP  master clock in Hz.
+//localparam master_clock = 122880000; 	// DSP  master clock in Hz.
 
 parameter M_TPD   = 4;
 parameter IF_TPD  = 2;
@@ -382,8 +384,8 @@ localparam board_type = 8'd20;		  	// 20 Hermes with MK2PA board
 `else
 localparam board_type = 8'd01;		  	// 00 for Metis, 01 for Hermes, 02 for ANAN-10E, 03 for Angelia, and 05 for Orion
 `endif
-parameter  Hermes_version = 8'd110;	// FPGA code version
-parameter  beta_version = 8'd10;	// Should be 0 for official release
+parameter  Hermes_version = 8'd111;	// FPGA code version
+parameter  beta_version = 8'd0;	// Should be 0 for official release
 parameter  protocol_version = 8'd44;	// openHPSDR protocol version implemented
 
 //--------------------------------------------------------------
@@ -407,22 +409,47 @@ cdc_sync #(1)
 	reset_Alex (.siga(IF_rst), .rstb(IF_rst), .clkb(CBCLK), .sigb(SPI_Alex_rst));  // SPI_clk domain reset
 
 // Deadman timer - clears run if HW_timer_enable and no C&C commands received for ~2 seconds.
+// 250,000,000 cycles = 244,140 rolls of a 10-bit prescaler (1024).
+// 244,140 fits perfectly into an 18-bit register (max 262,143).
+localparam TIMEOUT_TARGET = 18'd244_140; 
 
 wire timer_reset = (HW_reset1 | HW_reset2 | HW_reset3 | HW_reset4);
 
-reg [27:0] sec_count;
-wire HW_timeout;
+reg [9:0]  prescale_count; // 10-bit prescaler (counts 0 to 1023)
+reg [17:0] sec_count;      // 18-bit main counter
+reg        HW_timeout;     // Changed to a register to save a wide combinational comparator
+reg        prescale_rx_tick;
+
 always @ (posedge rx_clock)
 begin
-	if (HW_timer_enable) begin
-		if (timer_reset) sec_count <= 28'b0;
-		else if (sec_count < HW_TIMEOUT_COUNT) 	// approx 2 secs. 
-			sec_count <= sec_count + 28'b1;
-	end
-	else sec_count <= 28'd0;
+    if (HW_timer_enable) begin
+        if (timer_reset) begin
+            prescale_count <= 10'b0;
+            sec_count      <= 18'b0;
+            HW_timeout     <= 1'b0;
+        end 
+        else if (!HW_timeout) begin
+            prescale_count <= prescale_count + 10'b1;
+            
+            // Increment main counter every 1024 clock cycles
+            if (prescale_count == 10'd1023) begin
+                prescale_rx_tick <= 1'b1;
+                if (sec_count == TIMEOUT_TARGET) 
+                    HW_timeout <= 1'b1; // Timeout reached! Stop counting.
+                else 
+                    sec_count <= sec_count + 18'b1;
+            end
+            else
+                prescale_rx_tick <= 1'b0;
+        end
+    end  
+    else begin
+        prescale_count   <= 10'b0;
+        prescale_rx_tick <= 1'b0;
+        sec_count        <= 18'b0;
+        HW_timeout       <= 1'b0;
+    end
 end
-
-assign HW_timeout = (sec_count >= HW_TIMEOUT_COUNT) ? 1'd1 : 1'd0;
 
 //---------------------------------------------------------
 //		CLOCKS
@@ -545,6 +572,7 @@ wire discovery_ACK_sync;
 sdr_receive sdr_receive_inst(
 	//inputs 
 	.rx_clock(rx_clock),
+	.prescale_rx_tick(prescale_rx_tick),
 	.udp_rx_data(udp_rx_data_pipe),
 	.udp_rx_active(udp_rx_active_pipe),
 	.sending_sync(sending_sync),
@@ -597,7 +625,7 @@ reg fifo_ready[0:NR-1];
 wire fifo_rdreq[0:NR-1];
 reg [15:0] checksum;
 
-sdr_send #(board_type, NR, master_clock, protocol_version) sdr_send_inst(
+sdr_send #(board_type, NR, protocol_version) sdr_send_inst(
 	//inputs
 	.tx_clock(tx_clock),
 	.udp_tx_active(udp_tx_active),
@@ -656,24 +684,17 @@ TLV320_SPI TLV (.clk(CMCLK), .CMODE(CMODE), .nCS(nCS), .MOSI(MOSI), .SSCK(SSCK),
 //			Determine number of I&Q samples per frame when in Sync or Mux mode
 //-------------------------------------------------------------------------
 
-reg [15:0] samples_per_frame[0:NR-1] ;
-reg [15:0] tx_length[0:NR-1];				// calculate length of Tx packet here rather than do it at high speed in the Ethernet code. 
+// calculate length of Tx packet here rather than do it at high speed in the Ethernet code.
+wire [15:0] samples_per_frame [0:NR-1];
+wire [15:0] tx_length         [0:NR-1];
 
 generate
-genvar j;
-
-for (j = 0 ; j < NR; j++)
-	begin:q
-
-		always @ (*)
-		begin 
-			samples_per_frame[j] <= 16'd238;
-			tx_length[j] <= 16'd1444;
-	   end 
-	end
-
+    genvar j;
+    for (j = 0; j < NR; j = j + 1) begin : q
+        assign samples_per_frame[j] = 16'd238;
+        assign tx_length[j]         = 16'd1444;
+    end
 endgenerate
-
 
 //------------------------------------------------------------------------
 //   Rx(n)_fifo  (2k Bytes) Dual clock FIFO - Altera Megafunction (dcfifo)
@@ -896,24 +917,43 @@ SP_fifo  SPF (.aclr(!wideband), .wrclk (C122_clk), .rdclk(tx_clock),
 sp_rcv_ctrl SPC (.clk(C122_clk), .reset(0), .sp_fifo_wrempty(sp_fifo_wrempty),
                  .sp_fifo_wrfull(sp_fifo_wrfull), .write(sp_fifo_wrreq), .have_sp_data(have_sp_data));	
 				 
-// **** TODO: change number of samples in FIFO (presently 16k) based on user selection **** 
-wire [17:0] update_rate = 125000;
-
+// OPTIMIZED VERSION, removes the massive 25-bit multiplier/dynamic comparator
+reg        ms_tick;        // 1-clock-cycle pulse every 1 millisecond
+reg [16:0] ms_counter;     // Counts 0 to 124,999 (125,000 cycles)
 reg  sp_data_ready;
-reg [24:0]wb_counter;
 wire WB_ack;
 
-always @ (posedge tx_clock)	
+// 1. Generate a clean 1ms timebase tick (Uses minimal LEs because 125000 is a constant)
+always @ (posedge tx_clock) begin
+    if (ms_counter == 17'd124_999) begin
+        ms_counter <= 17'd0;
+        ms_tick    <= 1'b1;
+    end else begin
+        ms_counter <= ms_counter + 17'd1;
+        ms_tick    <= 1'b0;
+    end
+end
+
+// Reduce wb_counter size to match the width of Wideband_update_rate (assuming 8-bit for up to 255ms)
+// If Wideband_update_rate is a different bit-width, match wb_counter to that exact width.
+reg [7:0] wb_counter; 
+
+always @ (posedge tx_clock)     
 begin
-	if (wb_counter == (Wideband_update_rate * update_rate)) begin	  // max delay 255mS
-		wb_counter <= 25'd0;
-		if (have_sp_data & wideband) sp_data_ready <= 1'b1;	  
-	end
-	else begin 
-			wb_counter <= wb_counter + 25'd1;
-			if (WB_ack) sp_data_ready <= 0;  // wait for confirmation that request has been seen
-	end
-end	
+    // Check if the millisecond count matches the user selection
+    if (wb_counter >= Wideband_update_rate) begin     
+        wb_counter <= 8'd0;
+        if (have_sp_data & wideband) sp_data_ready <= 1'b1;     
+    end
+    else begin 
+        // Only increment once every millisecond pulse
+        if (ms_tick) begin
+            wb_counter <= wb_counter + 8'd1;
+        end
+        
+        if (WB_ack) sp_data_ready <= 1'b0;  
+    end
+end
 
 
 //----------------------------------------------------
@@ -1161,7 +1201,7 @@ sidetone sidetone_inst( .clock(CLRCLK), .enable(sidetone), .tone_freq(tone_freq)
  
 */
 
-reg [15:0]temp_ADC;
+reg [15:0] temp_ADC;
 reg [15:0] temp_DACD; // for pre-distortion / diversity
 
 //==============================================================================
@@ -1175,24 +1215,20 @@ reg [15:0] temp_DACD; // for pre-distortion / diversity
 
 // Change this parameter to test different gains (0 to 6)
 // 0 is the standard behavior. Increase if PureSignal is weak at low power.
-localparam PS_SCALE = 3'd0; 
+wire [2:0] PS_SCALE = 3'd0;
+wire [13:0] ps_slice;
+wire        ps_round_bit;
 
-reg [13:0] ps_slice;
-reg        ps_round_bit;
+// Automatically computes the exact slice at compile time. 
+// For PS_SCALE = 0, this evaluates exactly to [21:8] and.
+assign ps_slice     = (PS_SCALE == 3'd0) ? C122_cordic_i_out_pipe[21:8] : C122_cordic_i_out_pipe[(21 - PS_SCALE) +: 14];
 
-// Combinational logic to select the bit window (Barrel Shifter equivalent)
-always @(*) begin
-    case (PS_SCALE)
-        3'd0: begin ps_slice = C122_cordic_i_out_pipe[21:8];  ps_round_bit = C122_cordic_i_out_pipe[7];  end
-        3'd1: begin ps_slice = C122_cordic_i_out_pipe[20:7];  ps_round_bit = C122_cordic_i_out_pipe[6];  end
-        3'd2: begin ps_slice = C122_cordic_i_out_pipe[19:6];  ps_round_bit = C122_cordic_i_out_pipe[5];  end
-        3'd3: begin ps_slice = C122_cordic_i_out_pipe[18:5];  ps_round_bit = C122_cordic_i_out_pipe[4];  end
-        3'd4: begin ps_slice = C122_cordic_i_out_pipe[17:4];  ps_round_bit = C122_cordic_i_out_pipe[3];  end
-        3'd5: begin ps_slice = C122_cordic_i_out_pipe[16:3];  ps_round_bit = C122_cordic_i_out_pipe[2];  end
-        3'd6: begin ps_slice = C122_cordic_i_out_pipe[15:2];  ps_round_bit = C122_cordic_i_out_pipe[1];  end
-        default: begin ps_slice = C122_cordic_i_out_pipe[21:8]; ps_round_bit = C122_cordic_i_out_pipe[7]; end
-    endcase
-end
+// 1. Declare a 5-bit index wire to comfortably hold up to index 21
+wire [4:0] round_bit_idx = 5'd7 - {2'b00, PS_SCALE};
+
+// 2. Use the dedicated wire to index the array
+assign ps_round_bit = (PS_SCALE == 3'd0) ? C122_cordic_i_out_pipe[7] : C122_cordic_i_out_pipe[round_bit_idx];
+
 
 always @ (posedge C122_clk) 
 begin 
@@ -1726,7 +1762,7 @@ wire [15:0] REV_power     = FPGA_PTT ? {4'b0,AIN2} : 16'b0;
 wire [15:0] user_analog1 = {4'b0, AIN4}; // amps
 wire [15:0] user_analog2 = {4'b0, AIN3}; // voltage
 
-reg frequency_change[0:NR-1];
+//reg frequency_change[0:NR-1];
 
 reg [31:0] HP_sequence_errors;
 reg [31:0] Audio_sequence_errors;
@@ -1767,7 +1803,7 @@ CC_encoder #(50, NR) CC_encoder_inst (				// 50mS update rate
 					.Dot (debounce_DOT),
 					.Dash(debounce_DASH),
 					.keyout(keyout & run),
-					.frequency_change(frequency_change),
+					//.frequency_change(frequency_change),
 					.locked_10MHz(locked_10MHz),
 					.ADC0_overload (OVERFLOW),
 					.ADC0_mag (ADC0_mag),

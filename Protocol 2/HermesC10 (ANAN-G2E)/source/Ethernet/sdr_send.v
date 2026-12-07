@@ -72,7 +72,6 @@ module sdr_send(
 
 parameter board_type,
 			 NR,
-			 master_clock,
 			 protocol_version;
 
 localparam
@@ -128,7 +127,6 @@ reg send_response = 0;
 integer i;
 
 wire [7:0] number_Rx = NR[7:0];
-wire [31:0] clock_frequency = master_clock;
 
 //reg [25:0] epoch_min; // multiply by 60 to get epoch seconds
 //datetime datetime_inst(.epoch_min (epoch_min));

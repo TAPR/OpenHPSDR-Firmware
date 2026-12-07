@@ -28,6 +28,7 @@
 module sdr_receive(
 	// inputs
 	input rx_clock,
+	input prescale_rx_tick,                 // ~8.2 microseconds per tick
 	input [7:0] udp_rx_data,
 	input udp_rx_active,
 	input sending_sync,
@@ -52,9 +53,6 @@ module sdr_receive(
 
 
 reg [11:0] state;
-reg [31:0] PC_sequence_number;		// sequence number from PC
-reg [31:0] temp_PC_sequence_number;
-reg [31:0] prev_seq_number;
 reg [8:0]  EPCS_data_count;     		// counts how many bytes we send to the EPCS_Rx_fifo
 reg [8:0]  byte_cnt;						// counts bytes sent to EPCS fifo 
 reg [7:0]  byte_no;
@@ -172,57 +170,71 @@ begin
 	
 end 
 
-   assign EPCS_FIFO_enable = (byte_cnt > 8 && byte_cnt < 265);   // enable 256 bytes to EPCS fifo
+assign EPCS_FIFO_enable = (byte_cnt > 8 && byte_cnt < 265);   // enable 256 bytes to EPCS fifo
 
+
+// With a 1024x prescaler, an 8-bit counter provides 256 tick periods.
+// (e.g., At 125MHz, 1024 / 125MHz = ~8.2 microseconds per tick. 
+//  256 * 8.2us = ~2.1 milliseconds timeout. If we need longer, just make this 12 or 16 bits!)
+reg [7:0] delay; 
+reg [7:0] delay1; 
+
+reg EPCS_state; 
+reg DISC_state; 
 
 // Code to erase EPCS fifo. Needs separate state machine since above code only runs when udp_rx_active	
-reg EPCS_state;	
-reg [26:0]delay;
-always @ (posedge  rx_clock)  
-begin
-	case (EPCS_state)
-	0: begin
-		if (state == ST_ERASE) begin
-			erase <= 1'b1;
-			delay <= 27'd1;
-			EPCS_state <= 	1;
-		end 
-	end 
-
-	1: begin 								
-		if (erase_ACK || delay == 27'd0) begin  // time out ACK so we don't get stuck here. 
-			erase <= 1'b0;
-			EPCS_state <= 0;
-		end
-		else delay <= delay + 27'd1;
-	end 
-	endcase
+always @ (posedge rx_clock) begin
+    case (EPCS_state)
+        0: begin
+            if (state == ST_ERASE) begin
+                erase      <= 1'b1;
+                delay      <= 8'd255; // Start value
+                EPCS_state <= 1;  
+            end
+        end
+        1: begin                                                                     
+            if (erase_ACK) begin  
+                erase      <= 1'b0;
+                EPCS_state <= 0;
+            end
+            else if (prescale_rx_tick) begin // Only decrement when the shared prescaler ticks
+                if (delay == 8'd0) begin  // Timeout reached
+                    erase      <= 1'b0;
+                    EPCS_state <= 0;
+                end else begin
+                    delay <= delay - 8'd1;
+                end
+            end
+        end
+    endcase
 end
-	
-	
+
 // wait for acknowledgement that sdr_send has seen the discovery reply request. 
 // Needs separate state machine since udb Rx code only runs when udp_rx_active			
-reg DISC_state;	
-reg [26:0]delay1;
-always @ (posedge rx_clock)  
-begin
-	case (DISC_state)
-	0: begin
-		if (state == ST_DISCOVERY) begin
-			discovery_reply <= 1'b1;
-			delay1 <= 27'd1;
-			DISC_state <= 	1;
-		end 
-	end 
-
-	1: begin 								
-		if (discovery_ACK || delay1 == 27'd0) begin  // time out ACK so we don't get stuck here. 
-			discovery_reply <= 1'b0;
-			DISC_state <= 0;
-		end
-		else delay1 <= delay1 + 27'd1;
-	end 
-	endcase
-end	
+always @ (posedge rx_clock) begin
+    case (DISC_state)
+        0: begin
+            if (state == ST_DISCOVERY) begin
+                discovery_reply <= 1'b1;
+                delay1          <= 8'd255;
+                DISC_state      <= 1;  
+            end
+        end
+        1: begin     
+            if (discovery_ACK) begin  
+                discovery_reply <= 1'b0;
+                DISC_state      <= 0;
+            end
+            else if (prescale_rx_tick) begin // Only decrement when the shared prescaler ticks
+                if (delay1 == 8'd0) begin  // Timeout reached
+                    discovery_reply <= 1'b0;
+                    DISC_state      <= 0;
+                end else begin
+                    delay1 <= delay1 - 8'd1;
+                end
+            end
+        end
+    endcase
+end
 
 endmodule

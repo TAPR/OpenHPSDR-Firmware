@@ -179,7 +179,7 @@ set_global_assignment -name OUTPUT_IO_TIMING_FAR_END_VMEAS "HALF SIGNAL SWING" -
 set_global_assignment -name OUTPUT_IO_TIMING_FAR_END_VMEAS "HALF SIGNAL SWING" -fall
 set_global_assignment -name SYNTH_TIMING_DRIVEN_SYNTHESIS ON
 set_global_assignment -name ADV_NETLIST_OPT_SYNTH_WYSIWYG_REMAP ON
-set_global_assignment -name FITTER_EFFORT "AUTO FIT"
+set_global_assignment -name FITTER_EFFORT "STANDARD FIT"
 set_global_assignment -name ROUTER_TIMING_OPTIMIZATION_LEVEL MAXIMUM
 set_global_assignment -name OPTIMIZE_MULTI_CORNER_TIMING ON
 set_global_assignment -name TIMING_ANALYZER_MULTICORNER_ANALYSIS ON
@@ -194,7 +194,6 @@ set_global_assignment -name PHYSICAL_SYNTHESIS_REGISTER_RETIMING ON
 set_global_assignment -name ROUTER_LCELL_INSERTION_AND_LOGIC_DUPLICATION AUTO
 set_global_assignment -name MUX_RESTRUCTURE AUTO
 set_global_assignment -name STATE_MACHINE_PROCESSING "USER-ENCODED"
-set_global_assignment -name SEARCH_PATH Polyphase_FIR/ -tag from_archive
 set_global_assignment -name SMART_RECOMPILE OFF
 set_global_assignment -name NUM_PARALLEL_PROCESSORS ALL
 set_global_assignment -name AUTO_MERGE_PLLS OFF
@@ -217,6 +216,8 @@ set_location_assignment PLL_1 -to "network:network_inst|rgmii_send:rgmii_send_in
 
 
 
+set_global_assignment -name SEARCH_PATH Polyphase_FIR/
+set_global_assignment -name SEARCH_PATH polyphase_fir/
 
 
 
@@ -224,7 +225,10 @@ set_location_assignment PLL_1 -to "network:network_inst|rgmii_send:rgmii_send_in
 
 
 
-
+set_global_assignment -name QIP_FILE Polyphase_FIR/firromHd.qip
+set_global_assignment -name QIP_FILE Polyphase_FIR/firromHc.qip
+set_global_assignment -name QIP_FILE Polyphase_FIR/firromHb.qip
+set_global_assignment -name QIP_FILE Polyphase_FIR/firromHa.qip
 set_global_assignment -name VERILOG_FILE Rx_fifo_ctrl0.v
 set_global_assignment -name VERILOG_FILE Polyphase_FIR/firx2r2.v
 set_global_assignment -name QIP_FILE Polyphase_FIR/firram48.qip
@@ -286,6 +290,8 @@ set_global_assignment -name VERILOG_FILE Apollo.v
 set_global_assignment -name VERILOG_FILE C10_PLL.v
 set_global_assignment -name VERILOG_FILE C122_PLL.v
 set_global_assignment -name VERILOG_FILE cdc_mcp_3stage.v
+set_global_assignment -name VERILOG_FILE cic_integrator.v
+set_global_assignment -name VERILOG_FILE cic_comb.v
 set_global_assignment -name VERILOG_FILE cdc_sync.v
 set_global_assignment -name VERILOG_FILE cic.v
 set_global_assignment -name VERILOG_FILE cordic.v
@@ -302,8 +308,8 @@ set_global_assignment -name QIP_FILE SP_fifo.qip
 set_global_assignment -name QIP_FILE tx_pll.qip
 set_global_assignment -name QIP_FILE adc_mag_fifo.qip
 
-set_global_assignment -name OPTIMIZATION_MODE "HIGH POWER EFFORT"
-set_global_assignment -name ALLOW_REGISTER_RETIMING OFF
+set_global_assignment -name OPTIMIZATION_MODE "AGGRESSIVE AREA"
+set_global_assignment -name ALLOW_REGISTER_RETIMING ON
 
 
 set_instance_assignment -name PARTITION_HIERARCHY root_partition -to | -section_id Top

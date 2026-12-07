@@ -56,11 +56,6 @@ wire signed [21:0] cordic_outdata_Q;
 wire signed [21:0] cordic_dithered_I;
 wire signed [21:0] cordic_dithered_Q;
 
-reg [6:0] rate0;
-reg [5:0] rate1;
-reg [6:0] rate0_next;   // combinational decoder output
-reg [5:0] rate1_next;
-
 //------------------------------------------------------------------------------
 //                               cordic
 //------------------------------------------------------------------------------
@@ -91,35 +86,29 @@ tPDF_dither_22bit dither_Q(
    .in_data(cordic_outdata_Q), 
    .out_data(cordic_dithered_Q)
 );
-  
+
+reg [6:0] rate0;
+reg [5:0] rate1;
+
 //------------------------------------------------------------------------------
 // Select CIC decimation rates based on sample_rate
 //------------------------------------------------------------------------------
-// Combinational decoder produces the next rate values...
-always @ (*)
-begin
-	case (sample_rate)
-	 16'd48: begin rate0_next = 7'd40; rate1_next = 6'd32; end
-	 16'd96: begin rate0_next = 7'd20; rate1_next = 6'd32; end
-	 16'd192: begin rate0_next = 7'd10; rate1_next = 6'd32; end
-	 16'd384: begin rate0_next = 7'd5;  rate1_next = 6'd32; end
-	 16'd768: begin rate0_next = 7'd5;  rate1_next = 6'd16; end
-	 16'd1536: begin rate0_next = 7'd5;  rate1_next = 6'd8;  end
-  default: begin rate0_next = 7'd40; rate1_next = 6'd32; end
-	endcase
-end
-
-// ...registered to break the long combinational path from the C&C sample_rate
-// CDC output to the CIC control logic.
 always @ (posedge clock)
 begin
-	if (reset) begin
-		rate0 <= 7'd40;
-		rate1 <= 6'd32;
-	end else begin
-		rate0 <= rate0_next;
-		rate1 <= rate1_next;
-	end
+    if (reset) begin
+        rate0 <= 7'd40;
+        rate1 <= 6'd32;
+    end else begin
+        case (sample_rate)
+            16'd48:   begin rate0 <= 7'd40; rate1 <= 6'd32; end 
+            16'd96:   begin rate0 <= 7'd20; rate1 <= 6'd32; end 
+            16'd192:  begin rate0 <= 7'd10; rate1 <= 6'd32; end 
+            16'd384:  begin rate0 <= 7'd5;  rate1 <= 6'd32; end 
+            16'd768:  begin rate0 <= 7'd5;  rate1 <= 6'd16; end 
+            16'd1536: begin rate0 <= 7'd5;  rate1 <= 6'd8;  end 
+            default:  begin rate0 <= 7'd40; rate1 <= 6'd32; end 
+        endcase
+    end 
 end
   
 //------------------------------------------------------------------------------

@@ -577,26 +577,26 @@ ip_recv ip_recv_inst(
   );    
   
 udp_recv udp_recv_inst(
-	//in
-	.clock(rx_clock),
-	.rx_enable(udp_rx_enable),
-	.data(rx_data),
-	.to_ip(to_ip),
-	.dhcp_enable(dhcp_enable),
-   .local_ip(local_ip),
-   .broadcast(broadcast),
-	.remote_mac(remote_mac),
-   .remote_ip(remote_ip),
+  //in
+  .clock(rx_clock),
+  .rx_enable(udp_rx_enable),
+  .data(rx_data),
+  .to_ip(to_ip),
+  .dhcp_enable(dhcp_enable),
+  .local_ip(local_ip),
+  .broadcast(broadcast),
+  .remote_mac(remote_mac),
+  .remote_ip(remote_ip),
 
-	//out
-	.active(udp_rx_active),
-	.dhcp_active(dhcp_rx_active),
-	.to_port(to_port),
-	.udp_destination_ip(udp_destination_ip),   
-   .udp_destination_mac(udp_destination_mac),
-	.udp_destination_port (udp_destination_port ),
-	.udp_destination_valid(udp_destination_valid)
-	);
+  //out
+  .active(udp_rx_active),
+  .dhcp_active(dhcp_rx_active),
+  .to_port(to_port),
+  .udp_destination_ip(udp_destination_ip),   
+  .udp_destination_mac(udp_destination_mac),
+  .udp_destination_port (udp_destination_port ),
+  .udp_destination_valid(udp_destination_valid)
+  );
   
 //-----------------------------------------------------------------------------
 //                           receive/reply
@@ -806,6 +806,7 @@ always @(posedge tx_clock) begin
   rgmii_tx_data_in_pipe <= rgmii_tx_data_in;
   rgmii_tx_enable_pipe  <= rgmii_tx_enable;
 end
+
 rgmii_send rgmii_send_inst (
   //in
   .data(rgmii_tx_data_in_pipe),  

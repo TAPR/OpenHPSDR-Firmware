@@ -70,19 +70,18 @@ reg         prev_line;
 reg	[4:0] prev_line_in_gain;
 
 // Set up TLV320 data to send 
-always @*	
+always @(posedge clk)    
 begin
   case (load)
-  4'd0: TLV_data = 16'h1E00;  			// data to load into TLV320
-  4'd1: TLV_data = 16'h1201;
-  4'd2: TLV_data = line ? 16'h0810 : (16'h0814 + boost);	// D/A on
-  4'd3: TLV_data = 16'h0C00;
-  4'd4: TLV_data = 16'h0E02;
-  4'd5: TLV_data = 16'h1000;
-  4'd6: TLV_data = 16'h0A00;
-  4'd7: TLV_data = {11'b0, line_in_gain};				// set line in gain
-  //4'd8: TLV_data = 16'h0000;
-  default: TLV_data = 0;
+    4'd0:    TLV_data <= 16'h1E00;
+    4'd1:    TLV_data <= 16'h1201;
+    4'd2:    TLV_data <= line ? 16'h0810 : (16'h0814 + {15'b0, boost}); // Explicit sizing prevents logic inflation
+    4'd3:    TLV_data <= 16'h0C00;
+    4'd4:    TLV_data <= 16'h0E02;
+    4'd5:    TLV_data <= 16'h1000;
+    4'd6:    TLV_data <= 16'h0A00;
+    4'd7:    TLV_data <= {11'b0, line_in_gain};
+    default: TLV_data <= 16'h0000;
   endcase
 end
 
@@ -138,26 +137,24 @@ begin
       bit_cnt <= bit_cnt - 1'b1;
       TLV <= 4'd1;    						// go round again
     end
-    begin 
     prev_boost <= boost; 	   			// save the current boost setting 
     prev_line <= line;		   			// save the current line in setting
-	 prev_line_in_gain <= line_in_gain; // save the current line-in gain setting
-    end 
+    prev_line_in_gain <= line_in_gain; // save the current line-in gain setting
   end
 
   4'd5:
   begin
     if (load == 7) begin					// stop when all data sent, and wait for boost to change 
-		nCS <= 1'b1;        					// set CS high               
-		  if (boost != prev_boost || line != prev_line || line_in_gain != prev_line_in_gain) begin  // has boost or line in or line-in gain changed?
-			load <= 0;
-			TLV <= 4'd0;
-		  end
-	      else TLV <= 4'd5;     			// hang out here forever
-	end
+	nCS <= 1'b1;        					// set CS high               
+	  if (boost != prev_boost || line != prev_line || line_in_gain != prev_line_in_gain) begin  // has boost or line in or line-in gain changed?
+		load <= 0;
+		TLV <= 4'd0;
+	  end
+      else TLV <= 4'd5;     			// hang out here forever
+    end
     else begin									// else get next data             	
       TLV  <= 4'd0;           
-      load <= load + 3'b1;  				// select next data word to send
+      load <= load + 4'b1;  				// select next data word to send
     end
   end
   

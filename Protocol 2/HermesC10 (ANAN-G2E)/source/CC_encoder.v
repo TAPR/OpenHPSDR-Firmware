@@ -78,7 +78,7 @@ module CC_encoder (
 							input Dot,
 							input Dash,
 							input keyout,
-							input frequency_change[0:NR-1], 
+							//input frequency_change[0:NR-1], 
 							input locked_10MHz,
 							input ADC0_overload,
 							input [15:0]ADC0_mag,
@@ -111,7 +111,7 @@ reg [15:0] ADC0_peak;
 reg [7:0] memory[0:56];    // 57 by 8 bit ram
 reg [7:0] temp[0:56];
 reg [7:0] previous[0:1];
-reg new_frequency;
+//reg new_frequency;
 reg [$clog2(NR)-1:0] x;
 
 // initial clear of all RAM
@@ -127,13 +127,13 @@ end
 always @ (posedge clock)
 begin 
 
-	begin 
-		if (frequency_change[0] || frequency_change[1] ) 		// this is from Rx clock domain!!
-			new_frequency <= 1'b1;
-		else new_frequency <= 0;	
-	end
+	//begin 
+	//	if (frequency_change[0] || frequency_change[1] ) 		// this is from Rx clock domain!!
+	//		new_frequency <= 1'b1;
+	//	else new_frequency <= 0;	
+	//end
 
-	{memory[0],    temp[0]}  <=  {temp[0],  keyout, 2'b0, locked_10MHz, new_frequency, Dash, Dot, PTT};  // sent in real time
+	{memory[0],    temp[0]}  <=  {temp[0],  keyout, 2'b0, locked_10MHz, 1'b0 /*new_frequency*/, Dash, Dot, PTT};  // sent in real time
 	//isolate memory[1] / overload bits, so they don't get overwritten during send
 //	{memory[1],    temp[1]}  <=  {temp[1],  6'b0, ADC1_overload_send, ADC0_overload_send};
 	{memory[2],    temp[2]}  <=  {temp[2],  Exciter_power[15:8]};

@@ -142,7 +142,8 @@ begin
 	AIN5 <= temp_5;
 	AIN6 <= temp_6;
 
-  end 		    
+  end
+
 // NOTE: data is from previous address sent! 
   if (SCLK && (bit_cnt <= 11)) begin 	// start capturing data at bit counter = 11
 	case (ADC_address[13:11])
