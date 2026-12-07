@@ -365,7 +365,48 @@
 					- added additional 3 receivers (NR = 7)
 					- changed firmware version number to v0.1
 					- closed timing	
-
+		Dec 30	- changed hardware ID to 04 for Orion MkI (ID = 5 is for Orion MkII)
+					- changed version number to 0.2					
+	Jan 1 2017	- enabled HW_timeout feature
+					- changed phase shift of PLL_IF/.c3 to 45 degrees 
+					- changed version number to 0.3
+		Jan 2		- fixed reverse logic tip/ring select bug in mic PTT code
+					- closed timing
+					- changed version number to 0.4					
+		Jan 18 	- hard coded inputs for the receiver modules as follows:
+							temp_ADC[0] -> DDC0 
+							temp_DACD   -> DDC1
+							temp_ADC[0] -> DDC2
+							temp_ADC[1] -> DDC3
+							temp_ADC[0] -> DDC4
+							temp_ADC[1]	-> DDC5
+							temp_ADC[1] -> DDC6
+					- removed code referencing input switching options for the receiver modules
+					- added input switching option for DDC1 only (temp_DACD or temp_ADC[1]) to allow both 
+						Diversity and PureSignal operations
+					- changed phase shift for PLL_IF/.c3 to 180 degrees
+				   - changed version number to v0.5
+					- closed timing					
+			Feb 6 - replaced Ethernet folder with the Ethernet folder from Angelia_NP_v10.6
+						to capture changes to DHCP code that fix DHCP lease renewal issues
+					- changed lines 599 and 652 in Orion.v for new DHCP lease renewal code	
+					- removed debounced_PTT as input from FPGA_PTT assignment statement, to fix possible pop/click
+						audio generation on Rx-to-Tx transitions
+					- changed phase shift of PLL_IF/.c3 to 15 degrees 
+					- changed version number to v0.6
+					- removed all max/min delay constraints, compiled, retimed
+- - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - 
+		  Feb 9	- port to MkII from Orion_NP_v0.6 (MkI) version
+					- changed hardware ID number to 05 for Orion MkII
+					- changed DACD to 16 bits, offset binary format, for the MAX5891 Tx DAC on the MkII board
+					- changed version number to v0.2
+					- added FPGA PIN_C18 and PIN_A16 assignments for DACD[15] and DACD[14], respectively
+					- removed OSC_ENABLE output
+					- added DRIVER_PA_EN and CTRL_TRSW outputs
+					- removed debounced_PTT from input sources of FPGA_PTT assignmnent
+					- removed all max/min delay constraints, recompiled
+					- closed timing, recompiled
+					
 */
 
 module Orion(
@@ -401,7 +442,7 @@ module Orion(
 
   //tx adc (AD9744ARU)
   output reg  DAC_ALC,          //sets Tx DAC output level
-  output reg signed [13:0]DACD,  //Tx DAC data bus
+  output reg signed [15:0]DACD,  //Tx DAC data bus
   
   //audio codec (TLV320AIC23B)
   output CBCLK,               
@@ -454,11 +495,12 @@ module Orion(
   output J15_6,                  //SPI Tx data load strobe to Alex / Apollo ~reset 
   
   //mic and osc configuration 
-  output OSC_ENABLE, 
+  output DRIVER_PA_EN, 
   output MICBIAS_ENABLE, 
   output PTT_SELECT, 
   output MIC_SIG_SELECT, 
   output MICBIAS_SELECT,
+  output CTRL_TRSW,
 
   //misc. i/o
   input  PTT,                    //PTT active low
@@ -549,6 +591,9 @@ wire speed = 1'b1; // high for 1000T
 // enable AF Amp
 assign  IO1 = 1'b0;  						// low to enable, high to mute
 
+// initially disable RF AMP 
+initial DRIVER_PA_EN = 1'b0;
+
 localparam NR = 7; 							// number of receivers to implement
 localparam master_clock = 122880000; 	// DSP  master clock in Hz.
 
@@ -556,7 +601,7 @@ parameter M_TPD   = 4;
 parameter IF_TPD  = 2;
 
 localparam board_type = 8'h05;		  	// 00 for Metis, 01 for Hermes, 02 for Griffin, 03 for Angelia, and 05 for Orion
-parameter  Orion_version = 8'd1;	// FPGA code version
+parameter  Orion_version = 8'd2;			// FPGA code version
 parameter  protocol_version = 8'd27;	// openHPSDR protocol version implemented
 
 //--------------------------------------------------------------
@@ -568,8 +613,8 @@ wire SPI_Alex_rst;
 wire C122_rst;
 wire SPI_clk;
 	
-assign IF_rst = (network_state < 4'h8);  // hold code in reset until Ethernet code is running.
-
+//assign IF_rst = (network_state < 4'h8);  // hold code in reset until Ethernet code is running.
+assign IF_rst = network_state; 
 
 // transfer IF_rst to 122.88MHz clock domain to generate C122_rst
 cdc_sync #(1)
@@ -594,7 +639,7 @@ begin
 	else sec_count <= 28'd0;
 end
 
- assign HW_timeout = 1'd0; //(sec_count >= 28'd250_000_000) ? 1'd1 : 1'd0;
+ assign HW_timeout = (sec_count >= 28'd250_000_000) ? 1'd1 : 1'd0;
 
 
 
@@ -614,14 +659,15 @@ wire C122_cbrise;
 
 // Generate CMCLK (12.288MHz), CBCLK(3.072MHz) and CLRCLK (48kHz) from 122.88MHz using PLL
 // NOTE: CBCLK is generated at 180 degress so that LRCLK occurs on negative edge of BCLK 
-PLL_IF PLL_IF_inst (.inclk0(_122MHz), .c0(CMCLK), .c1(CBCLK), .c2(CLRCLK), .c3(_122_90), .locked());
+PLL_IF PLL_IF_inst (.inclk0(_122MHz), .c0(CMCLK), .c1(CBCLK), .c2(CLRCLK), .c3(DACD_clock), .locked());
 
 pulsegen pulse  (.sig(CBCLK), .rst(IF_rst), .clk(!CMCLK), .pulse(C122_cbrise));  // pulse on rising edge of BCLK for Rx/Tx frequency calculations
 
 //-----------------------------------------------------------------------------
 //                           network module
 //-----------------------------------------------------------------------------
-wire [4:0] network_state;
+//wire [4:0] network_state;
+wire network_state;
 wire speed_1Gbit;
 wire clock_12_5MHz;
 wire [7:0] network_status;
@@ -1252,18 +1298,18 @@ sidetone sidetone_inst( .clock(CLRCLK), .enable(sidetone), .tone_freq(tone_freq)
 */
 
 reg [15:0]temp_ADC[0:1];
-reg [15:0] DAC; // move DAC data into Rx clock domain for PureSignal use.
+//reg [15:0] DAC; // move DAC data into Rx clock domain for PureSignal use.
 reg [15:0] temp_DACD;
-reg [15:0] x;
+//reg [15:0] x;
 
-always @ (posedge _122_90)
-	temp_DACD <= {C122_cordic_i_out[21:8], 2'b0}; 
+always @ (posedge DACD_clock)
+	temp_DACD <= C122_cordic_i_out[21:6]; 
 
 
 always @ (posedge C122_clk) 
 begin 
 
-	 {DAC,x} <= {x, C122_cordic_i_out[21:8], 2'b0}; // make DACD 16-bits, use high bits for DACD
+//	 {DAC,x} <= {x, C122_cordic_i_out[21:8], 2'b0}; // make DACD 16-bits, use high bits for DACD
 	 
    if (RAND) begin	// RAND set so de-ramdomize
 		if (INA[0]) temp_ADC[0] <= {~INA[15:1],INA[0]};
@@ -1300,7 +1346,9 @@ wire      [15:0] C122_SampleRate[0:NR-1];
 wire       [7:0] C122_RxADC[0:NR-1];
 wire       [7:0] C122_SyncRx[0:NR-1];
 wire      [31:0] C122_phase_word[0:NR-1]; 
-wire [15:0] select_input_RX[0:NR-1];		// set receiver module input sources
+//wire [15:0] select_input_RX[0:NR-1];		// set receiver module input sources
+wire [15:0] select_input_RX1;					// set receiver module input source for RX1
+
 reg 		 			frequency_change[0:NR-1];  // bit set when frequency of Rx[n] changes
 
 generate
@@ -1340,7 +1388,11 @@ generate
   end
 endgenerate
 
+
 // move Rx phase words to C122 clock domain
+wire  signed [15:0] C122_I_PWM;
+wire  signed [15:0] C122_Q_PWM;
+
 cdc_sync #(32) Rx_freq0 
 (.siga(Rx_frequency[0]), .rstb(C122_rst), .clkb(C122_clk), .sigb(C122_frequency_HZ[0]));
 
@@ -1364,9 +1416,9 @@ cdc_sync #(32) Rx_freq6
 
 
 //assign select_input_RX[0] = C122_RxADC[0] == 8'd2 ? temp_DACD : (C122_RxADC[0] == 8'd1 ? temp_ADC[1] : temp_ADC[0]); 
-assign select_input_RX[0] = C122_RxADC[0] == 8'd1 ? temp_ADC[1] : temp_ADC[0]; 
+//assign select_input_RX[0] = C122_RxADC[0] == 8'd1 ? temp_ADC[1] : temp_ADC[0]; 
 
-	receiver2 receiver_inst0(   
+receiver2 receiver_inst0(   
 	//control
 	.reset(Rx_fifo_clr[0]), // Rx_fifo_clr[0]  
 	.clock(C122_clk),
@@ -1374,13 +1426,14 @@ assign select_input_RX[0] = C122_RxADC[0] == 8'd1 ? temp_ADC[1] : temp_ADC[0];
 	.frequency(C122_frequency_HZ[0]),     // PC send phase word now
 	.out_strobe(strobe[0]),
 	//input
-	.in_data(select_input_RX[0]),
+	.in_data(temp_ADC[0]/*select_input_RX[0]*/),
 	//output
 	.out_data_I(rx_I[0]),
 	.out_data_Q(rx_Q[0])
 	);
 
-assign select_input_RX[1] = C122_RxADC[1] == 8'd2 ? DAC : (C122_RxADC[1] == 8'd1 ? temp_ADC[1] : temp_ADC[0]); 
+//assign select_input_RX[1] = C122_RxADC[1] == 8'd2 ? DAC : (C122_RxADC[1] == 8'd1 ? temp_ADC[1] : temp_ADC[0]); 
+assign select_input_RX1 = FPGA_PTT ? temp_DACD : temp_ADC[1];
 	
 	receiver2 receiver_inst1(   
 	//control
@@ -1390,13 +1443,13 @@ assign select_input_RX[1] = C122_RxADC[1] == 8'd2 ? DAC : (C122_RxADC[1] == 8'd1
 	.frequency(C122_frequency_HZ[1]),     // PC send phase word now
 	.out_strobe(strobe[1]),
 	//input
-	.in_data(select_input_RX[1]),
+	.in_data(select_input_RX1),
 	//output
 	.out_data_I(rx_I[1]),
 	.out_data_Q(rx_Q[1])
 	);
 
-	assign select_input_RX[2] = C122_RxADC[2] == 8'd2 ? temp_DACD : (C122_RxADC[2] == 8'd1 ? temp_ADC[1] : temp_ADC[0]); 
+	//assign select_input_RX[2] = C122_RxADC[2] == 8'd2 ? temp_DACD : (C122_RxADC[2] == 8'd1 ? temp_ADC[1] : temp_ADC[0]); 
 
 	receiver2 receiver_inst2(   
 	//control
@@ -1406,13 +1459,13 @@ assign select_input_RX[1] = C122_RxADC[1] == 8'd2 ? DAC : (C122_RxADC[1] == 8'd1
 	.frequency(C122_frequency_HZ[2]),     // PC send phase word now
 	.out_strobe(strobe[2]),
 	//input
-	.in_data(select_input_RX[2]),
+	.in_data(temp_ADC[0]/*select_input_RX[2]*/),
 	//output
 	.out_data_I(rx_I[2]),
 	.out_data_Q(rx_Q[2])
 	);
 	
-assign select_input_RX[3] = C122_RxADC[3] == 8'd2 ? temp_DACD : (C122_RxADC[3] == 8'd1 ? temp_ADC[1] : temp_ADC[0]); 
+//assign select_input_RX[3] = C122_RxADC[3] == 8'd2 ? temp_DACD : (C122_RxADC[3] == 8'd1 ? temp_ADC[1] : temp_ADC[0]); 
 
 	receiver2 receiver_inst3(   
 	//control
@@ -1422,13 +1475,13 @@ assign select_input_RX[3] = C122_RxADC[3] == 8'd2 ? temp_DACD : (C122_RxADC[3] =
 	.frequency(C122_frequency_HZ[3]),     // PC send phase word now
 	.out_strobe(strobe[3]),
 	//input
-	.in_data(select_input_RX[3]),
+	.in_data(temp_ADC[1]/*select_input_RX[3]*/),
 	//output
 	.out_data_I(rx_I[3]),
 	.out_data_Q(rx_Q[3])
 	);	
 	
-assign select_input_RX[4] = C122_RxADC[4] == 8'd2 ? temp_DACD : (C122_RxADC[4] == 8'd1 ? temp_ADC[1] : temp_ADC[0]); 
+//assign select_input_RX[4] = C122_RxADC[4] == 8'd2 ? temp_DACD : (C122_RxADC[4] == 8'd1 ? temp_ADC[1] : temp_ADC[0]); 
 
 	receiver2 receiver_inst4(   
 	//control
@@ -1438,14 +1491,14 @@ assign select_input_RX[4] = C122_RxADC[4] == 8'd2 ? temp_DACD : (C122_RxADC[4] =
 	.frequency(C122_frequency_HZ[4]),     // PC send phase word now
 	.out_strobe(strobe[4]),
 	//input
-	.in_data(select_input_RX[4]),
+	.in_data(temp_ADC[1]/*select_input_RX[4]*/),
 	//output
 	.out_data_I(rx_I[4]),
 	.out_data_Q(rx_Q[4])
 	);	
 
 	
-assign select_input_RX[5] = C122_RxADC[5] == 8'd2 ? temp_DACD : (C122_RxADC[5] == 8'd1 ? temp_ADC[1] : temp_ADC[0]); 
+//assign select_input_RX[5] = C122_RxADC[5] == 8'd2 ? temp_DACD : (C122_RxADC[5] == 8'd1 ? temp_ADC[1] : temp_ADC[0]); 
 
 	receiver2 receiver_inst5(   
 	//control
@@ -1455,14 +1508,14 @@ assign select_input_RX[5] = C122_RxADC[5] == 8'd2 ? temp_DACD : (C122_RxADC[5] =
 	.frequency(C122_frequency_HZ[5]),     // PC send phase word now
 	.out_strobe(strobe[5]),
 	//input
-	.in_data(select_input_RX[5]),
+	.in_data(temp_ADC[1]/*select_input_RX[5]*/),
 	//output
 	.out_data_I(rx_I[5]),
 	.out_data_Q(rx_Q[5])
 	);	
 	
 	
-assign select_input_RX[6] = C122_RxADC[6] == 8'd2 ? temp_DACD : (C122_RxADC[6] == 8'd1 ? temp_ADC[1] : temp_ADC[0]); 
+//assign select_input_RX[6] = C122_RxADC[6] == 8'd2 ? temp_DACD : (C122_RxADC[6] == 8'd1 ? temp_ADC[1] : temp_ADC[0]); 
 
 	receiver2 receiver_inst6(   
 	//control
@@ -1472,7 +1525,7 @@ assign select_input_RX[6] = C122_RxADC[6] == 8'd2 ? temp_DACD : (C122_RxADC[6] =
 	.frequency(C122_frequency_HZ[6]),     // PC send phase word now
 	.out_strobe(strobe[6]),
 	//input
-	.in_data(select_input_RX[6]),
+	.in_data(temp_ADC[1]/*select_input_RX[6]*/),
 	//output
 	.out_data_I(rx_I[6]),
 	.out_data_Q(rx_Q[6])
@@ -1571,8 +1624,18 @@ cpl_cordic # (.IN_WIDTH(17))
         = cos(f1 + f2) + j sin(f1 + f2)
 */
 
-always @ (posedge _122MHz)
-	DACD <= IO4 ? C122_cordic_i_out[21:8] : 14'b0;   // select top 14 bits for DAC data // disable TX DAC if IO4 active
+//reg [15:0] temp_cordic_out;
+
+// the Tx DAC (MAX5891) uses offset binary format inputs so conversion of the signed cordic output is necessary
+//always @ (posedge C122_clk_15)
+always @ (posedge DACD_clock)
+begin
+	DACD <= 16'd32768 + C122_cordic_i_out[21:6]; 				// convert to 16-bit offset binary format and assign to DACD
+end
+
+
+//always @ (posedge DACD_clock)
+//	DACD <= IO4 ? C122_cordic_i_out[21:8] : 14'b0;   // select top 14 bits for DAC data // disable TX DAC if IO4 active
  
 
 
@@ -1615,7 +1678,7 @@ end
 
 always @ (posedge CMCLK)
 begin
-	  if (Orion_tip_ring_select == 1'b1)
+	  if (Orion_tip_ring_select == 1'b0)
 		begin	
 			PTT_SELECT 		<= 1'b0;						 // set Orion mic ptt to tip (ref note above)
 			MIC_SIG_SELECT <= 1'b0;						 // set Orion mic signal to ring (ref note above)
@@ -1774,7 +1837,7 @@ High_Priority_CC #(1027, NR) High_Priority_CC_inst  // parameter is port number 
 				.drive_level(Drive_Level),
 				.Attenuator0(Attenuator0),
 				.Attenuator1(Attenuator1),
-				.Open_Collector(Open_Collector),			// open collector outputs on Angelia
+				.Open_Collector(Open_Collector),			// open collector outputs on Orion
 			//	.User_Outputs(),
 			//	.Mercury_Attenuator(),	
 				.Alex_data_ready(Alex_data_ready),
@@ -1784,7 +1847,11 @@ High_Priority_CC #(1027, NR) High_Priority_CC_inst  // parameter is port number 
 // if break_in is selected then CW_PTT can activate the FPGA_PTT. 
 // if break_in is slected then CW_PTT can generate RF otherwise PC_PTT must be active.	
 // inhibit T/R switching if IO4 TX INHIBIT is active (low)		
-assign FPGA_PTT = IO4 && ((break_in && CW_PTT) || PC_PTT || debounce_PTT); // CW_PTT is used when internal CW is selected
+assign FPGA_PTT = IO4 && ((break_in && CW_PTT) || PC_PTT); // CW_PTT is used when internal CW is selected
+
+// 8000DLE PA 
+assign DRIVER_PA_EN = FPGA_PTT;  // enable bias on PA only when in Tx mode
+assign CTRL_TRSW = FPGA_PTT;		// to support 8000DLE front panel LCD ops via Alex data word
 
 // clear TR relay and Open Collectors if run not set 
 wire [31:0]runsafe_Alex_data 		  = run ? Alex_data : {Alex_data[31:26], 1'b0, Alex_data[24:0]};
@@ -1909,7 +1976,7 @@ CC_encoder #(50, NR) CC_encoder_inst (				// 50mS update rate
  
  
 //------------------------------------------------------------
-//  Angelia on-board attenuators 
+//  Orion on-board attenuators 
 //------------------------------------------------------------
 
 // set the two input attenuators
@@ -1935,12 +2002,17 @@ SPI Alex_SPI_Tx (.reset (IF_rst), .enable(Alex_enable[0]), .Alex_data(SPI_Alex_d
 //  Debounce inputs - active low
 //---------------------------------------------------------
 
+wire Orion_micPTT;
+
+assign Orion_micPTT = Orion_micPTT_disable ? 1'b1 : PTT;
+
+
 wire debounce_PTT;    // debounced button
 wire debounce_DOT;
 wire debounce_DASH;
 wire debounce_IO5;
 
-debounce de_PTT	(.clean_pb(debounce_PTT),  .pb(!PTT), .clk(CMCLK));
+debounce de_PTT	(.clean_pb(debounce_PTT),  .pb(~Orion_micPTT/*!PTT*/), .clk(CMCLK));
 debounce de_DOT	(.clean_pb(debounce_DOT),  .pb(!KEY_DOT), .clk(CMCLK));
 debounce de_DASH	(.clean_pb(debounce_DASH), .pb(!KEY_DASH), .clk(CMCLK));
 debounce de_IO5	(.clean_pb(debounce_IO5),	.pb(!IO5), 		 .clk(CMCLK));
@@ -1961,7 +2033,7 @@ debounce de_IO5	(.clean_pb(debounce_IO5),	.pb(!IO5), 		 .clk(CMCLK));
 
 */
 
-wire _122_90;
+wire DACD_clock;
 wire ext_locked;
 wire osc_10MHZ; 
 
@@ -1977,7 +2049,7 @@ C122_PLL PLL_inst (.inclk0(_122MHz), .c0(osc_10MHZ), .locked());
 //assign FPGA_PLL = ref_80khz ^ osc_80khz; 
 assign FPGA_PLL = osc_10MHZ ^ (ext_locked ? EXT_OSC_10MHZ : OSC_10MHZ);
 
-assign OSC_ENABLE = ext_locked;	// enable local 10MHz osc module only if ext 10MHz is not present
+//assign OSC_ENABLE = ext_locked;	// enable local 10MHz osc module only if ext 10MHz is not present
 
 //-----------------------------------------------------------
 //  LED Control  

@@ -31,11 +31,11 @@ derive_clock_uncertainty
 set CMCLK  PLL_IF_inst|altpll_component|auto_generated|pll1|clk[0]
 set CBCLK  PLL_IF_inst|altpll_component|auto_generated|pll1|clk[1]
 set CLRCLK PLL_IF_inst|altpll_component|auto_generated|pll1|clk[2]
+#set DAC_clock	PLL_IF_inst|altpll_component|auto_generated|pll1|clk[3]
 
 set clock_12_5MHz network_inst|rgmii_send_inst|tx_pll_inst|altpll_component|auto_generated|pll1|clk[2]
 
 set clock_2_5MHz  network_inst|rgmii_send_inst|tx_pll_inst|altpll_component|auto_generated|pll1|clk[3]
-
 
 #**************************************************************
 # Create Generated Clock (internal to the FPGA)
@@ -77,7 +77,7 @@ set_input_delay 10  -clock  $clock_12_5MHz { ASMI_interface:ASMI_int_inst|ASMI:A
 # data from LTC2208 +/- 2nS setup and hold 
 set_input_delay 2.000 -clock virt_122MHz  { INA*}
 
-# data from PHY 
+# data from PHY
 set_input_delay  -max 0.8  -clock virt_PHY_RX_CLOCK [get_ports {PHY_RX[*] RX_DV}]
 set_input_delay  -min -0.8 -clock virt_PHY_RX_CLOCK -add_delay [get_ports {PHY_RX[*] RX_DV}]
 set_input_delay  -max 0.8 -clock virt_PHY_RX_CLOCK -clock_fall -add_delay [get_ports {PHY_RX[*] RX_DV}]
@@ -105,7 +105,8 @@ set_input_delay  10  -clock data_clk2 {ADCMISO}
 set_output_delay  10 -clock $clock_12_5MHz { ASMI_interface:ASMI_int_inst|ASMI:ASMI_inst|ASMI_altasmi_parallel_cv82:ASMI_altasmi_parallel_cv82_component|sd2~ALTERA_SDO ASMI_interface:ASMI_int_inst|ASMI:ASMI_inst|ASMI_altasmi_parallel_cv82:ASMI_altasmi_parallel_cv82_component|sd2~ALTERA_SCE ASMI_interface:ASMI_int_inst|ASMI:ASMI_inst|ASMI_altasmi_parallel_cv82:ASMI_altasmi_parallel_cv82_component|sd2~ALTERA_DCLK }
 
 #122.88MHz clock for Tx DAC 
-set_output_delay 0.8 -clock _122MHz {DACD[*]}
+#set_output_delay 0.8 -clock $DAC_clock {DACD[*]}
+set_output_delay 0.8 -clock _122MHz { DACD[*] }
 
 # Altera suggestion
 
@@ -174,25 +175,25 @@ set_clock_groups -asynchronous  -group { \
 # Set Maximum Delay
 #************************************************************** 
 
-set_max_delay -from _122MHz -to PLL_IF_inst|altpll_component|auto_generated|pll1|clk[3] 6
-set_max_delay -from _122MHz -to _122MHz 11
+set_max_delay -from _122MHz -to PLL_IF_inst|altpll_component|auto_generated|pll1|clk[3] 7
+set_max_delay -from _122MHz -to _122MHz 10
 
-set_max_delay -from LTC2208_122MHz -to LTC2208_122MHz 16
+set_max_delay -from LTC2208_122MHz -to LTC2208_122MHz 17
 
-set_max_delay -from PHY_RX_CLOCK -to PHY_RX_CLOCK 8
+set_max_delay -from network_inst|rgmii_send_inst|tx_pll_inst|altpll_component|auto_generated|pll1|clk[0] -to tx_clock 19
+set_max_delay -from network_inst|rgmii_send_inst|tx_pll_inst|altpll_component|auto_generated|pll1|clk[0] -to network_inst|rgmii_send_inst|tx_pll_inst|altpll_component|auto_generated|pll1|clk[0] 19
 
-set_max_delay -from network_inst|rgmii_send_inst|tx_pll_inst|altpll_component|auto_generated|pll1|clk[0] -to tx_clock 18
-set_max_delay -from network_inst|rgmii_send_inst|tx_pll_inst|altpll_component|auto_generated|pll1|clk[0] -to network_inst|rgmii_send_inst|tx_pll_inst|altpll_component|auto_generated|pll1|clk[0] 18
+set_max_delay -from PHY_RX_CLOCK -to PHY_RX_CLOCK 9
 
-set_max_delay -from tx_clock -to network_inst|rgmii_send_inst|tx_pll_inst|altpll_component|auto_generated|pll1|clk[0] 18
-set_max_delay -from tx_clock -to tx_clock 18
+set_max_delay -from tx_clock -to network_inst|rgmii_send_inst|tx_pll_inst|altpll_component|auto_generated|pll1|clk[0] 19
+set_max_delay -from tx_clock -to tx_clock 19
 
 
 #**************************************************************
 # Set Minimum Delay
 #**************************************************************
 
-set_min_delay -from PHY_RX_CLOCK -to PHY_RX_CLOCK -4
+set_min_delay -from PHY_RX_CLOCK -to PHY_RX_CLOCK -3
 
 set_min_delay -from virt_PHY_RX_CLOCK -to PHY_RX_CLOCK -3
 
@@ -220,7 +221,7 @@ set_false_path -from [get_clocks {LTC2208_122MHz}] -to [get_clocks {LTC2208_122M
 set_false_path -to [get_ports {CMCLK CBCLK CLRCIN CLRCOUT ATTN_CLK* SSCK ADCCLK SPI_SCK PHY_MDC PHY_TX_CLOCK}]
 
 # don't need fast paths to the LEDs and adhoc outputs so set false paths so Timing will be ignored
-set_false_path -to { Status_LED DEBUG_LED* DITH* FPGA_PTT  NCONFIG  RAND*  USEROUT* FPGA_PLL DAC_ALC}
+set_false_path -to { Status_LED DEBUG_LED* DITH* FPGA_PTT  NCONFIG  RAND*  USEROUT* FPGA_PLL DAC_ALC DRIVER_PA_EN CTRL_TRSW}
 
 #don't need fast paths from the following inputs
 set_false_path -from  {ANT_TUNE IO4 IO5 IO6 IO8 KEY_DASH KEY_DOT OVERFLOW* PTT MODE2}
