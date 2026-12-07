@@ -477,6 +477,10 @@
 					- removed all max/min delay constraints from Orion.sdc
 					- retimed/compiled iteratively until timing closed	
 					
+		Mar 22	- changed definition and ref clock for temp_DACD and DACD
+					- reduced width of cordic_i_output to 22 bits
+					- changed version number to v1.0
+					- retimed/compiled iteratively until timing closed	
 					
 					
 */
@@ -676,7 +680,7 @@ parameter M_TPD   = 4;
 parameter IF_TPD  = 2;
 
 localparam board_type = 8'h05;		  	// 00 for Metis, 01 for Hermes, 02 for Griffin, 03 for Angelia, and 05 for Orion
-parameter  Orion_version = 8'd9;			// FPGA code version
+parameter  Orion_version = 8'd10;			// FPGA code version
 parameter  protocol_version = 8'd33;	// openHPSDR protocol version implemented
 
 //--------------------------------------------------------------
@@ -1374,12 +1378,13 @@ sidetone sidetone_inst( .clock(CLRCLK), .enable(sidetone), .tone_freq(tone_freq)
 */
 
 reg [15:0]temp_ADC[0:1];
-reg [15:0] DAC; // move DAC data into Rx clock domain for PureSignal use.
+//reg [15:0] DAC; // move DAC data into Rx clock domain for PureSignal use.
 reg [15:0] temp_DACD;
-reg [15:0] x;
+//reg [15:0] x;
 
 always @ (posedge _122_90)
-	temp_DACD <= C122_cordic_i_out[22:7]; 	//for predistortion use (PureSignal)
+	temp_DACD <={C122_cordic_i_out[21:8], 2'b00};
+	//temp_DACD <= C122_cordic_i_out[22:7]; 	//for predistortion use (PureSignal)
 
 
 always @ (posedge C122_clk) 
@@ -1502,8 +1507,10 @@ assign select_input_RX[0] = C122_RxADC[0] == 8'd1 ? temp_ADC[1] : temp_ADC[0];
 	.out_data_Q(rx_Q[0])
 	);
 
-assign select_input_RX[1] = C122_RxADC[1] == 8'd2 ? temp_DACD : (C122_RxADC[1] == 8'd1 ? temp_ADC[1] : temp_ADC[0]); 
 	
+assign select_input_RX[1] = C122_RxADC[1] == 8'd2 ? temp_DACD : (C122_RxADC[1] == 8'd1 ? temp_ADC[1] : temp_ADC[0]); 
+//assign select_input_RX[1] = FPGA_PTT ? temp_DACD : temp_ADC[1];
+
 	receiver2 receiver_inst1(   
 	//control
 	.reset(Rx_fifo_clr[0]),   // was Alex data ready
@@ -1660,7 +1667,7 @@ CicInterpM5 #(.RRRR(640), .IBITS(24), .OBITS(17), .GBITS(38)) in2 ( _122MHz, 1'd
 // Code rotates input at set frequency and produces I & Q 
 // overall cordic gain is Sqrt(2)*1.647 = 2.33 
 
-wire signed [22:0] C122_cordic_i_out; 				// use 23 bit output from CORDIC to allow for gain
+wire signed [21:0] C122_cordic_i_out; 				// use 23 bit output from CORDIC to allow for gain
 wire signed [31:0] C122_phase_word_Tx;
 
 wire signed [16:0] I;
@@ -1695,8 +1702,8 @@ cpl_cordic # (.IN_WIDTH(17))
 
 always @ (posedge _122MHz)
 begin
- 	   //DACD <= IO4 ? (16'd32768 + temp_DACD) : 16'b0; 				// convert to 16-bit offset binary format and assign to DACD
-		DACD <= {C122_cordic_i_out[22], ~C122_cordic_i_out[21:7]};  // convert top 16-bits to offset binary for TxDAC
+ 	   DACD <= IO4 ? (16'd32768 + temp_DACD) : 16'b0; 				// convert to 16-bit offset binary format and assign to DACD
+		//DACD <= {C122_cordic_i_out[22], ~C122_cordic_i_out[21:7]};  // convert top 16-bits to offset binary for TxDAC
 end
 
 
