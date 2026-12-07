@@ -59,7 +59,9 @@
 
         345	Tx0 Drive Level			0-255
 	
-	    1432	Alex 0						[31:24]
+	    1430 Alex 1						[47:40]  //Orion MkII uses a 48-bit Alex data word
+		 1431 Alex 1						[39:32]
+		 1432	Alex 0						[31:24]
 		 1433	Alex 0						[23:16]
 		 1434	Alex 0						[15:8]
 		 1435	Alex 0						[7:0]
@@ -86,7 +88,7 @@ module High_Priority_CC
 				output reg Dash,
 				output reg [31:0]Rx_frequency[0:NR-1] /* ramstyle = "logic" */,		
 				output reg [31:0]Tx0_frequency,
-				output reg [31:0]Alex_data,
+				output reg [47:0]Alex_data,
 				output reg  [7:0]drive_level,
 				output reg  [4:0]Attenuator0,
 				output reg  [4:0]Attenuator1,
@@ -117,7 +119,7 @@ reg [31:0]temp_Rx_frequency4;
 reg [31:0]temp_Rx_frequency5;
 reg [31:0]temp_Rx_frequency6;
 
-reg [31:0]temp_Alex_data;
+reg [47:0]temp_Alex_data;
 
 reg [$clog2(NR):0] j,k;
 
@@ -225,10 +227,13 @@ begin
 						1402:	User_Outputs 			  <=  udp_rx_data;
 						1403:	Mercury_Attenuator     <=  udp_rx_data;	
 						
-						1432:	temp_Alex_data [31:24]      <= udp_rx_data;
-						1433:	temp_Alex_data [23:16]      <= udp_rx_data;					
-						1434:	temp_Alex_data [15:8]       <= udp_rx_data;
-						1435:	temp_Alex_data [7:0]        <= udp_rx_data;	
+						// parse the Alex data bytes into temp_Alex_data
+						1430: temp_Alex_data [31:24]	<= udp_rx_data; // Rx1 filters high byte
+						1431: temp_Alex_data [23:16]	<= udp_rx_data; // Rx1 filters low byte
+						1432:	temp_Alex_data [47:40]  <= udp_rx_data; // Tx filters data high byte
+						1433:	temp_Alex_data [39:32]  <= udp_rx_data; // Tx filters data low byte
+						1434:	temp_Alex_data [15:8]   <= udp_rx_data; // Rx0 filters data high byte
+						1435:	temp_Alex_data [7:0]    <= udp_rx_data; // Rx0 filters data low byte	
 		
 						1437:	Alex_data <= temp_Alex_data;
 		

@@ -1,3 +1,4 @@
+set_global_assignment -name FITTER_EFFORT "AUTO FIT"
 # Copyright (C) 1991-2008 Altera Corporation
 # Your use of Altera Corporation's design tools, logic functions
 # and other software and tools, and its AMPP partner logic
@@ -95,7 +96,6 @@ set_location_assignment PIN_AA20 -to DEBUG_LED9
 set_location_assignment PIN_AA18 -to DEBUG_LED10
 set_location_assignment PIN_A26 -to DITH
 set_location_assignment PIN_G30 -to DITH_2
-set_location_assignment PIN_V15 -to EXT_OSC_10MHZ
 set_location_assignment PIN_AK29 -to FPGA_PLL
 set_location_assignment PIN_N25 -to FPGA_PTT
 set_location_assignment PIN_A27 -to INA[0]
@@ -222,6 +222,13 @@ set_global_assignment -name RESERVE_DATA0_AFTER_CONFIGURATION "USE AS REGULAR IO
 set_global_assignment -name RESERVE_DATA1_AFTER_CONFIGURATION "USE AS REGULAR IO"
 set_global_assignment -name RESERVE_FLASH_NCE_AFTER_CONFIGURATION "USE AS REGULAR IO"
 set_global_assignment -name RESERVE_DCLK_AFTER_CONFIGURATION "USE AS REGULAR IO"
+set_location_assignment PIN_C18 -to DACD[15]
+set_location_assignment PIN_A16 -to DACD[14]
+set_location_assignment PIN_E24 -to CTRL_TRSW
+set_location_assignment PIN_AK20 -to DRV_PA_EN
+set_location_assignment PIN_AF16 -to LED_D23
+set_location_assignment PIN_AG16 -to LED_D47
+set_location_assignment PIN_AK8 -to SW1
 set_global_assignment -name VERILOG_FILE Polyphase_FIR/firromHd.v
 set_global_assignment -name QIP_FILE Polyphase_FIR/firromHd.qip
 set_global_assignment -name VERILOG_FILE Polyphase_FIR/firromHc.v
@@ -338,8 +345,4 @@ set_global_assignment -name SEARCH_PATH Polyphase_FIR/ -tag from_archive
 set_global_assignment -name SEARCH_PATH I2S_receive_test/output_files/ -tag from_archive
 set_global_assignment -name SEARCH_PATH VE3NEA/ -tag from_archive
 set_global_assignment -name SEARCH_PATH Angelia_Joe_7Rx/ -tag from_archive
-set_location_assignment PIN_C18 -to DACD[15]
-set_location_assignment PIN_A16 -to DACD[14]
-set_location_assignment PIN_E24 -to CTRL_TRSW
-set_location_assignment PIN_AK20 -to DRIVER_PA_EN
 set_instance_assignment -name PARTITION_HIERARCHY root_partition -to | -section_id Top

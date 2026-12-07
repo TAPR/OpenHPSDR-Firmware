@@ -351,7 +351,9 @@
 					 
 - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - 
 					 					 
-		Dec 29	- port of Angelia_15Dec2016 code to Orion using Quartus Prime Lite v16.0
+		- Using Quartus Prime Lite v16.0
+		
+		Dec 29	- port of Angelia_15Dec2016 code to Orion
 					- updated all megafunctions and regenerated afresh all PLL megafunctions
 					- moved _122_90 clock output from C122_PLL/.c1 to PLL_IF/.c3, changed phase 
 						shift from 90 to 60 degrees
@@ -370,50 +372,46 @@
 	Jan 1 2017	- enabled HW_timeout feature
 					- changed phase shift of PLL_IF/.c3 to 45 degrees 
 					- changed version number to 0.3
-		Jan 2		- fixed reverse logic tip/ring select bug in mic PTT code
-					- closed timing
-					- changed version number to 0.4					
-		Jan 18 	- hard coded inputs for the receiver modules as follows:
-							temp_ADC[0] -> DDC0 
-							temp_DACD   -> DDC1
-							temp_ADC[0] -> DDC2
-							temp_ADC[1] -> DDC3
-							temp_ADC[0] -> DDC4
-							temp_ADC[1]	-> DDC5
-							temp_ADC[1] -> DDC6
-					- removed code referencing input switching options for the receiver modules
-					- added input switching option for DDC1 only (temp_DACD or temp_ADC[1]) to allow both 
-						Diversity and PureSignal operations
-					- changed phase shift for PLL_IF/.c3 to 180 degrees
-				   - changed version number to v0.5
-					- closed timing					
-			Feb 6 - replaced Ethernet folder with the Ethernet folder from Angelia_NP_v10.6
-						to capture changes to DHCP code that fix DHCP lease renewal issues
-					- changed lines 599 and 652 in Orion.v for new DHCP lease renewal code	
-					- removed debounced_PTT as input from FPGA_PTT assignment statement, to fix possible pop/click
-						audio generation on Rx-to-Tx transitions
-					- changed phase shift of PLL_IF/.c3 to 15 degrees 
-					- changed version number to v0.6
-					- removed all max/min delay constraints, compiled, retimed
-- - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - 
-		  Feb 9	- port to MkII from Orion_NP_v0.6 (MkI) version
-					- changed hardware ID number to 05 for Orion MkII
-					- changed DACD to 16 bits, offset binary format, for the MAX5891 Tx DAC on the MkII board
-					- changed version number to v0.2
-					- added FPGA PIN_C18 and PIN_A16 assignments for DACD[15] and DACD[14], respectively
-					- removed OSC_ENABLE output
-					- added DRIVER_PA_EN and CTRL_TRSW outputs
-					- removed debounced_PTT from input sources of FPGA_PTT assignmnent
-					- removed all max/min delay constraints, recompiled
-					- closed timing, recompiled
+		  Jan 2	- fixed mic PTT bug
+					- changed version number to 0.4
 					
+- - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+	
+	Jan 2 2017	- port from Orion_NP_v0.4 (Orion MkI) to the Orion MkII board
+					- increased the number of bits used by DACD from the cordic from 14 to 16 bits
+					- changed DACD from 2's complement format to offset binary format for the MkII Tx DAc
+					- increased Alex data word size from 32 bits to 48 bits in Orion.v, High_Priority_CC.v,
+						and SPI.v
+					- modified High_Priority_CC.v to properly parse the 48-bit Alex data word for MkII
+					- changed hardware ID to 5 for Orion MkII
+					- added DRV_PA_EN, SW1, and CTRL_TRSW code and FPGA pin assignments for MkII
+					- modified 10MHz ref and 122.88MHZ XOR code for MkII board use
+					- eliminated EXT_C10_PLL, not needed for the MkII board
+					- removed OSC_ENABLE, not needed on the MkII board
+					- set phase shift for PLL_IF/.c3 output from 45 to 90 degrees
+					- changed version number to v2.2 (Orion MkII NP)
+					
+- - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+
+		Feb 11	- port from Orion_MkII_NP_v2.2 (uses software-selectable ADC/DDC assignments)
+					- replaced entire Ethernet folder with Ethernet folder from Orion_MkII_NP_v0.2
+						to capture the DHCP lease renewal fixes of v0.2
+					- changed network_state to match v0.2 DHCP lease renewal fixes of v0.2
+					- changed DACD to correctly form the offset binary format for the MAX5891 DAC
+					- added IO4 inhibit to DACD assignment to zero DACD when IO4 is asserted
+					- removed debounce_PTT from input conditions of FPGA_PTT assignment, to prevent possible
+						pops/clicks of audio on Rx-to-Tx transitions
+					- changed version number to v0.3
+					- removed all max/min delay constraints in Orion.sdc, re-compiled, retimed/compiled
+						iteratively until closed timing achieved
+					
+									
 */
 
 module Orion(
 	//clock PLL
   input _122MHz,                 //122.88MHz from VCXO
   input  OSC_10MHZ,              //10MHz reference in 
-  input EXT_OSC_10MHZ,				// external 10MHz reference in
   output FPGA_PLL,               //122.88MHz VCXO contol voltage
 
   //attenuator (DAT-31-SP+)
@@ -441,8 +439,8 @@ module Orion(
   output SHDN_2,          			//x shuts LTC2208 off
 
   //tx adc (AD9744ARU)
-  output reg  DAC_ALC,          //sets Tx DAC output level
-  output reg signed [15:0]DACD,  //Tx DAC data bus
+  output reg  DAC_ALC,          	//sets Tx DAC output level
+  output reg signed [15:0]DACD,  //16-bit Tx data word
   
   //audio codec (TLV320AIC23B)
   output CBCLK,               
@@ -495,22 +493,23 @@ module Orion(
   output J15_6,                  //SPI Tx data load strobe to Alex / Apollo ~reset 
   
   //mic and osc configuration 
-  output DRIVER_PA_EN, 
   output MICBIAS_ENABLE, 
   output PTT_SELECT, 
   output MIC_SIG_SELECT, 
   output MICBIAS_SELECT,
-  output CTRL_TRSW,
 
   //misc. i/o
   input  PTT,                    //PTT active low
   input  KEY_DOT,                //dot input from J11
   input  KEY_DASH,               //dash input from J11
   output FPGA_PTT,               //high turns Q4 on for PTTOUT
-  input  MODE2,                  //jumper J13 on Angelia, 1 if removed
+  input  MODE2,                  //jumper J14 on Orion MkII (currently hardcoded to 1'b1 to allow 1GB speed)
   input  ANT_TUNE,               //atu
   output IO1,                    //high to mute AF amp    
   input  IO2,                    //PTT, used by Apollo 
+  input  SW1,							//bootloader mode switch option
+  output DRV_PA_EN,
+  output CTRL_TRSW,
   
   //user digital inputs
   input  IO4,                    
@@ -539,7 +538,9 @@ module Orion(
   output DEBUG_LED8,
   output DEBUG_LED9,
   output DEBUG_LED10,
-  
+  output LED_D23,
+  output LED_D47,
+ 
 	// RAM
   output wire RAM_A0,
   output wire RAM_A1,
@@ -591,8 +592,11 @@ wire speed = 1'b1; // high for 1000T
 // enable AF Amp
 assign  IO1 = 1'b0;  						// low to enable, high to mute
 
-// initially disable RF AMP 
-initial DRIVER_PA_EN = 1'b0;
+initial DRV_PA_EN = 1'b0;					// ensure PA bias is OFF initially
+
+assign  DRV_PA_EN = FPGA_PTT; 			// PA bias switching, low turns PA bias ON during Tx
+
+assign  CTRL_TRSW = ~FPGA_PTT;
 
 localparam NR = 7; 							// number of receivers to implement
 localparam master_clock = 122880000; 	// DSP  master clock in Hz.
@@ -601,7 +605,7 @@ parameter M_TPD   = 4;
 parameter IF_TPD  = 2;
 
 localparam board_type = 8'h05;		  	// 00 for Metis, 01 for Hermes, 02 for Griffin, 03 for Angelia, and 05 for Orion
-parameter  Orion_version = 8'd2;			// FPGA code version
+parameter  Orion_version = 8'd3;			// FPGA code version
 parameter  protocol_version = 8'd27;	// openHPSDR protocol version implemented
 
 //--------------------------------------------------------------
@@ -613,8 +617,8 @@ wire SPI_Alex_rst;
 wire C122_rst;
 wire SPI_clk;
 	
-//assign IF_rst = (network_state < 4'h8);  // hold code in reset until Ethernet code is running.
-assign IF_rst = network_state; 
+assign IF_rst = network_state; //(network_state < 4'h8);  // hold code in reset until Ethernet code is running.
+
 
 // transfer IF_rst to 122.88MHz clock domain to generate C122_rst
 cdc_sync #(1)
@@ -656,10 +660,11 @@ assign CLRCOUT = CLRCLK;
 
 wire 	IF_locked;
 wire C122_cbrise;
+wire _122_90;
 
 // Generate CMCLK (12.288MHz), CBCLK(3.072MHz) and CLRCLK (48kHz) from 122.88MHz using PLL
-// NOTE: CBCLK is generated at 180 degress so that LRCLK occurs on negative edge of BCLK 
-PLL_IF PLL_IF_inst (.inclk0(_122MHz), .c0(CMCLK), .c1(CBCLK), .c2(CLRCLK), .c3(DACD_clock), .locked());
+// NOTE: CBCLK is generated at 90 degrees 
+PLL_IF PLL_IF_inst (.inclk0(_122MHz), .c0(CMCLK), .c1(CBCLK), .c2(CLRCLK), .c3(_122_90), .locked());
 
 pulsegen pulse  (.sig(CBCLK), .rst(IF_rst), .clk(!CMCLK), .pulse(C122_cbrise));  // pulse on rising edge of BCLK for Rx/Tx frequency calculations
 
@@ -1298,18 +1303,18 @@ sidetone sidetone_inst( .clock(CLRCLK), .enable(sidetone), .tone_freq(tone_freq)
 */
 
 reg [15:0]temp_ADC[0:1];
-//reg [15:0] DAC; // move DAC data into Rx clock domain for PureSignal use.
+reg [15:0] DAC; // move DAC data into Rx clock domain for PureSignal use.
 reg [15:0] temp_DACD;
-//reg [15:0] x;
+reg [15:0] x;
 
-always @ (posedge DACD_clock)
-	temp_DACD <= C122_cordic_i_out[21:6]; 
+always @ (posedge _122_90)
+	temp_DACD <= {C122_cordic_i_out[21:6]}; 	//for predistortion use (PureSignal)
 
 
 always @ (posedge C122_clk) 
 begin 
 
-//	 {DAC,x} <= {x, C122_cordic_i_out[21:8], 2'b0}; // make DACD 16-bits, use high bits for DACD
+	 {DAC,x} <= {x, C122_cordic_i_out[21:8], 2'b0}; // make DAC 16-bits, use high bits for DAC
 	 
    if (RAND) begin	// RAND set so de-ramdomize
 		if (INA[0]) temp_ADC[0] <= {~INA[15:1],INA[0]};
@@ -1346,9 +1351,7 @@ wire      [15:0] C122_SampleRate[0:NR-1];
 wire       [7:0] C122_RxADC[0:NR-1];
 wire       [7:0] C122_SyncRx[0:NR-1];
 wire      [31:0] C122_phase_word[0:NR-1]; 
-//wire [15:0] select_input_RX[0:NR-1];		// set receiver module input sources
-wire [15:0] select_input_RX1;					// set receiver module input source for RX1
-
+wire [15:0] select_input_RX[0:NR-1];		// set receiver module input sources
 reg 		 			frequency_change[0:NR-1];  // bit set when frequency of Rx[n] changes
 
 generate
@@ -1388,11 +1391,7 @@ generate
   end
 endgenerate
 
-
 // move Rx phase words to C122 clock domain
-wire  signed [15:0] C122_I_PWM;
-wire  signed [15:0] C122_Q_PWM;
-
 cdc_sync #(32) Rx_freq0 
 (.siga(Rx_frequency[0]), .rstb(C122_rst), .clkb(C122_clk), .sigb(C122_frequency_HZ[0]));
 
@@ -1416,9 +1415,9 @@ cdc_sync #(32) Rx_freq6
 
 
 //assign select_input_RX[0] = C122_RxADC[0] == 8'd2 ? temp_DACD : (C122_RxADC[0] == 8'd1 ? temp_ADC[1] : temp_ADC[0]); 
-//assign select_input_RX[0] = C122_RxADC[0] == 8'd1 ? temp_ADC[1] : temp_ADC[0]; 
+assign select_input_RX[0] = C122_RxADC[0] == 8'd1 ? temp_ADC[1] : temp_ADC[0]; 
 
-receiver2 receiver_inst0(   
+	receiver2 receiver_inst0(   
 	//control
 	.reset(Rx_fifo_clr[0]), // Rx_fifo_clr[0]  
 	.clock(C122_clk),
@@ -1426,14 +1425,13 @@ receiver2 receiver_inst0(
 	.frequency(C122_frequency_HZ[0]),     // PC send phase word now
 	.out_strobe(strobe[0]),
 	//input
-	.in_data(temp_ADC[0]/*select_input_RX[0]*/),
+	.in_data(select_input_RX[0]),
 	//output
 	.out_data_I(rx_I[0]),
 	.out_data_Q(rx_Q[0])
 	);
 
-//assign select_input_RX[1] = C122_RxADC[1] == 8'd2 ? DAC : (C122_RxADC[1] == 8'd1 ? temp_ADC[1] : temp_ADC[0]); 
-assign select_input_RX1 = FPGA_PTT ? temp_DACD : temp_ADC[1];
+assign select_input_RX[1] = C122_RxADC[1] == 8'd2 ? temp_DACD : (C122_RxADC[1] == 8'd1 ? temp_ADC[1] : temp_ADC[0]); 
 	
 	receiver2 receiver_inst1(   
 	//control
@@ -1443,13 +1441,13 @@ assign select_input_RX1 = FPGA_PTT ? temp_DACD : temp_ADC[1];
 	.frequency(C122_frequency_HZ[1]),     // PC send phase word now
 	.out_strobe(strobe[1]),
 	//input
-	.in_data(select_input_RX1),
+	.in_data(select_input_RX[1]),
 	//output
 	.out_data_I(rx_I[1]),
 	.out_data_Q(rx_Q[1])
 	);
 
-	//assign select_input_RX[2] = C122_RxADC[2] == 8'd2 ? temp_DACD : (C122_RxADC[2] == 8'd1 ? temp_ADC[1] : temp_ADC[0]); 
+	assign select_input_RX[2] = C122_RxADC[2] == 8'd2 ? temp_DACD : (C122_RxADC[2] == 8'd1 ? temp_ADC[1] : temp_ADC[0]); 
 
 	receiver2 receiver_inst2(   
 	//control
@@ -1459,13 +1457,13 @@ assign select_input_RX1 = FPGA_PTT ? temp_DACD : temp_ADC[1];
 	.frequency(C122_frequency_HZ[2]),     // PC send phase word now
 	.out_strobe(strobe[2]),
 	//input
-	.in_data(temp_ADC[0]/*select_input_RX[2]*/),
+	.in_data(select_input_RX[2]),
 	//output
 	.out_data_I(rx_I[2]),
 	.out_data_Q(rx_Q[2])
 	);
 	
-//assign select_input_RX[3] = C122_RxADC[3] == 8'd2 ? temp_DACD : (C122_RxADC[3] == 8'd1 ? temp_ADC[1] : temp_ADC[0]); 
+assign select_input_RX[3] = C122_RxADC[3] == 8'd2 ? temp_DACD : (C122_RxADC[3] == 8'd1 ? temp_ADC[1] : temp_ADC[0]); 
 
 	receiver2 receiver_inst3(   
 	//control
@@ -1475,13 +1473,13 @@ assign select_input_RX1 = FPGA_PTT ? temp_DACD : temp_ADC[1];
 	.frequency(C122_frequency_HZ[3]),     // PC send phase word now
 	.out_strobe(strobe[3]),
 	//input
-	.in_data(temp_ADC[1]/*select_input_RX[3]*/),
+	.in_data(select_input_RX[3]),
 	//output
 	.out_data_I(rx_I[3]),
 	.out_data_Q(rx_Q[3])
 	);	
 	
-//assign select_input_RX[4] = C122_RxADC[4] == 8'd2 ? temp_DACD : (C122_RxADC[4] == 8'd1 ? temp_ADC[1] : temp_ADC[0]); 
+assign select_input_RX[4] = C122_RxADC[4] == 8'd2 ? temp_DACD : (C122_RxADC[4] == 8'd1 ? temp_ADC[1] : temp_ADC[0]); 
 
 	receiver2 receiver_inst4(   
 	//control
@@ -1491,14 +1489,14 @@ assign select_input_RX1 = FPGA_PTT ? temp_DACD : temp_ADC[1];
 	.frequency(C122_frequency_HZ[4]),     // PC send phase word now
 	.out_strobe(strobe[4]),
 	//input
-	.in_data(temp_ADC[1]/*select_input_RX[4]*/),
+	.in_data(select_input_RX[4]),
 	//output
 	.out_data_I(rx_I[4]),
 	.out_data_Q(rx_Q[4])
 	);	
 
 	
-//assign select_input_RX[5] = C122_RxADC[5] == 8'd2 ? temp_DACD : (C122_RxADC[5] == 8'd1 ? temp_ADC[1] : temp_ADC[0]); 
+assign select_input_RX[5] = C122_RxADC[5] == 8'd2 ? temp_DACD : (C122_RxADC[5] == 8'd1 ? temp_ADC[1] : temp_ADC[0]); 
 
 	receiver2 receiver_inst5(   
 	//control
@@ -1508,14 +1506,14 @@ assign select_input_RX1 = FPGA_PTT ? temp_DACD : temp_ADC[1];
 	.frequency(C122_frequency_HZ[5]),     // PC send phase word now
 	.out_strobe(strobe[5]),
 	//input
-	.in_data(temp_ADC[1]/*select_input_RX[5]*/),
+	.in_data(select_input_RX[5]),
 	//output
 	.out_data_I(rx_I[5]),
 	.out_data_Q(rx_Q[5])
 	);	
 	
 	
-//assign select_input_RX[6] = C122_RxADC[6] == 8'd2 ? temp_DACD : (C122_RxADC[6] == 8'd1 ? temp_ADC[1] : temp_ADC[0]); 
+assign select_input_RX[6] = C122_RxADC[6] == 8'd2 ? temp_DACD : (C122_RxADC[6] == 8'd1 ? temp_ADC[1] : temp_ADC[0]); 
 
 	receiver2 receiver_inst6(   
 	//control
@@ -1525,7 +1523,7 @@ assign select_input_RX1 = FPGA_PTT ? temp_DACD : temp_ADC[1];
 	.frequency(C122_frequency_HZ[6]),     // PC send phase word now
 	.out_strobe(strobe[6]),
 	//input
-	.in_data(temp_ADC[1]/*select_input_RX[6]*/),
+	.in_data(select_input_RX[6]),
 	//output
 	.out_data_I(rx_I[6]),
 	.out_data_Q(rx_Q[6])
@@ -1624,19 +1622,12 @@ cpl_cordic # (.IN_WIDTH(17))
         = cos(f1 + f2) + j sin(f1 + f2)
 */
 
-//reg [15:0] temp_cordic_out;
-
-// the Tx DAC (MAX5891) uses offset binary format inputs so conversion of the signed cordic output is necessary
-//always @ (posedge C122_clk_15)
-always @ (posedge DACD_clock)
+always @ (posedge _122MHz)
 begin
-	DACD <= 16'd32768 + C122_cordic_i_out[21:6]; 				// convert to 16-bit offset binary format and assign to DACD
+		//DACD <= IO4 ? C122_cordic_i_out[21:6] : 16'b0;   // select top 16 bits for DAC data // disable TX DAC if IO4 active
+		//DACD <= {~C122_cordic_i_out[21], C122_cordic_i_out[20:6]}; // convert 2's complement to offset binary
+ 	DACD <= IO4 ? (16'd32768 + C122_cordic_i_out[21:6]) : 16'b0; 				// convert to 16-bit offset binary format and assign to DACD
 end
-
-
-//always @ (posedge DACD_clock)
-//	DACD <= IO4 ? C122_cordic_i_out[21:8] : 14'b0;   // select top 14 bits for DAC data // disable TX DAC if IO4 active
- 
 
 
 //------------------------------------------------------------
@@ -1673,7 +1664,7 @@ end
 //		U33 pin 1 should be labeled BIASRING
 //		U33 pin 3 should be labeled BIASTIP
 //
-//  Thus the logic in this always block is reversed from what you find in the Orion Mk II firmware, as the Mk II Orion schematic
+//  Thus the logic in this always block is reversed from what you find in the Orion Mk I firmware, as the Mk II Orion schematic
 //  is accurate with how the Mk II Orion board is wired for these connections
 
 always @ (posedge CMCLK)
@@ -1722,7 +1713,7 @@ wire   [4:0] atten0_on_Tx;			// ADC0 attenuation value to use when Tx is active
 wire   [4:0] atten1_on_Tx;			// ADC1 attenuation value to use when Tx is active
 wire  [31:0] Rx_frequency[0:NR-1];	// Rx(n) receive frequency
 wire  [31:0] Tx0_frequency;		// Tx0 transmit frequency
-wire  [31:0] Alex_data;				// control data to Alex board
+wire  [47:0] Alex_data;				// control data to Alex board
 wire         run;						// set when run active 
 wire 		    PC_PTT;					// set when PTT from PC active
 wire 	 [7:0] dither;					// Dither for ADC0[0], ADC1[1]...etc
@@ -1849,12 +1840,8 @@ High_Priority_CC #(1027, NR) High_Priority_CC_inst  // parameter is port number 
 // inhibit T/R switching if IO4 TX INHIBIT is active (low)		
 assign FPGA_PTT = IO4 && ((break_in && CW_PTT) || PC_PTT); // CW_PTT is used when internal CW is selected
 
-// 8000DLE PA 
-assign DRIVER_PA_EN = FPGA_PTT;  // enable bias on PA only when in Tx mode
-assign CTRL_TRSW = FPGA_PTT;		// to support 8000DLE front panel LCD ops via Alex data word
-
 // clear TR relay and Open Collectors if run not set 
-wire [31:0]runsafe_Alex_data 		  = run ? Alex_data : {Alex_data[31:26], 1'b0, Alex_data[24:0]};
+wire [47:0]runsafe_Alex_data 		  = run ? Alex_data : {Alex_data[47:26], 1'b0, Alex_data[24:0]};
 
 Tx_specific_CC #(1026)Tx_specific_CC_inst //   // parameter is port number  ***** this data is in rx_clock domain *****
 			( 	
@@ -1926,8 +1913,8 @@ cdc_mcp #(8) Mux_inst
 	(.a_rst(C122_rst), .a_clk(rx_clock), .a_data(Mux), .a_data_rdy(Rx_data_ready), .b_rst(C122_rst), .b_clk(C122_clk), .b_data(C122_Mux)); 
 
 // move Alex data into CBCLK domain
-wire  [31:0] SPI_Alex_data;
-cdc_sync #(32) SPI_Alex (.siga(runsafe_Alex_data), .rstb(IF_rst), .clkb(CBCLK), .sigb(SPI_Alex_data));
+wire  [47:0] SPI_Alex_data;
+cdc_sync #(48) SPI_Alex (.siga(runsafe_Alex_data), .rstb(IF_rst), .clkb(CBCLK), .sigb(SPI_Alex_data));
  
 
  
@@ -2006,7 +1993,6 @@ wire Orion_micPTT;
 
 assign Orion_micPTT = Orion_micPTT_disable ? 1'b1 : PTT;
 
-
 wire debounce_PTT;    // debounced button
 wire debounce_DOT;
 wire debounce_DASH;
@@ -2017,39 +2003,28 @@ debounce de_DOT	(.clean_pb(debounce_DOT),  .pb(!KEY_DOT), .clk(CMCLK));
 debounce de_DASH	(.clean_pb(debounce_DASH), .pb(!KEY_DASH), .clk(CMCLK));
 debounce de_IO5	(.clean_pb(debounce_IO5),	.pb(!IO5), 		 .clk(CMCLK));
 
+
 //-------------------------------------------------------
 //    PLLs 
 //---------------------------------------------------------
 
 
 /* 
-	Divide the 10MHz reference and 122.88MHz clock to give 80kHz signals.
-	Apply these to an EXOR phase detector. If the 10MHz reference is not
-	present the EXOR output will be a 80kHz square wave. When passed through 
-	the loop filter this will provide a dc level of (3.3/2)v which will
-	set the 122.88MHz VCXO to its nominal frequency.
-	The selection of the internal or external 10MHz reference for the PLL
-	is made using a PCB jumper.
-
+	Divide the 122.880MHz osc using a PLL to give 10.000MHz to XOR with the local/external 10MHz ref to
+	control the 122.880MHz osc module.  Switching between internal/external 10MHz ref is automatic
+	via circuitry on the MkII board.  
 */
 
-wire DACD_clock;
-wire ext_locked;
+
 wire osc_10MHZ; 
 
-// Use a PLL to divide 10MHz clock to 80kHz
-//C10_PLL PLL2_inst (.inclk0(OSC_10MHZ), .c0(ref_80khz), .locked(locked_10MHz));
-EXT_C10_PLL PLL3_inst (.inclk0(EXT_OSC_10MHZ), .c0(), .locked(ext_locked));
-
-// Use a PLL to divide 122.88MHz clock to 80kHz	as backup in case 10MHz source is not present							
-//C122_PLL PLL_inst (.inclk0(_122MHz), .c0(osc_80khz), .c1(_122_90), .locked());	
+// Use a PLL to divide 122.88MHz clock to 10MHz for XOR operation to generate feedback voltage for 
+// the 122.88 MHz osc module							
 C122_PLL PLL_inst (.inclk0(_122MHz), .c0(osc_10MHZ), .locked());
 	
 //Apply to EXOR phase detector 
-//assign FPGA_PLL = ref_80khz ^ osc_80khz; 
-assign FPGA_PLL = osc_10MHZ ^ (ext_locked ? EXT_OSC_10MHZ : OSC_10MHZ);
 
-//assign OSC_ENABLE = ext_locked;	// enable local 10MHz osc module only if ext 10MHz is not present
+assign FPGA_PLL = osc_10MHZ ^ OSC_10MHZ;		// Orion MkII 
 
 //-----------------------------------------------------------
 //  LED Control  
