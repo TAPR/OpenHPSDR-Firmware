@@ -559,6 +559,9 @@
 
 2019	Apr 14 - (N1GP) Fixed an issue with Mic Boost (and others) in TLV320_SPI
 			 - Changed FW version number to v1.8
+
+2019	Apr 16 - (N1GP) Adjusted phy timing to fix Thetis T->R crashes issues (need to dig in to why this happens)
+			 - Changed FW version number to v1.9
 */
 
 module Orion(
@@ -767,7 +770,7 @@ parameter M_TPD   = 4;
 parameter IF_TPD  = 2;
 
 localparam board_type = 8'h05;		  	// 00 for Metis, 01 for Hermes, 02 for Griffin, 03 for Angelia, and 05 for Orion
-parameter  Orion_version = 8'd18;			// FPGA code version
+parameter  Orion_version = 8'd19;			// FPGA code version
 parameter  protocol_version = 8'd38;	// openHPSDR protocol version implemented
 
 //--------------------------------------------------------------
