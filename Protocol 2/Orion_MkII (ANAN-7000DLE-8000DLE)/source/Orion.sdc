@@ -94,12 +94,22 @@ set_input_delay 10  -clock  $clock_12_5MHz { ASMI_interface:ASMI_int_inst|ASMI:A
 set_input_delay -add_delay  -clock [get_clocks {virt_122MHz}]  2.000 [get_ports {INA[*]}]
 set_input_delay -add_delay  -clock [get_clocks {virt_122MHz}]  2.000 [get_ports {INA_2[*]}]
 
+## Ethernet PHY RX per AN477, with PHY delay for RX enabled
+## Clock delay added by KSZ9021 is 1.0 to 2.6 per datasheet table 7-1
+## Clock is 90deg shifted, 2ns
+## Max delay is 2.6-2.0 = 0.6
+## Min delay is 1.0-2.0 = -1.0
 
 # data from PHY
-set_input_delay  -max 0.8  -clock virt_PHY_RX_CLOCK -add_delay [get_ports {PHY_RX[*] RX_DV}] 
-set_input_delay  -min -0.8 -clock virt_PHY_RX_CLOCK -add_delay [get_ports {PHY_RX[*] RX_DV}] 				
-set_input_delay  -max 0.8 -clock virt_PHY_RX_CLOCK  -clock_fall -add_delay [get_ports {PHY_RX[*] RX_DV}]	
-set_input_delay  -min -0.8 -clock virt_PHY_RX_CLOCK -clock_fall -add_delay [get_ports {PHY_RX[*] RX_DV}]	
+set_input_delay  -max 0.6  -clock virt_PHY_RX_CLOCK -add_delay [get_ports {PHY_RX[*]}] 
+set_input_delay  -min -1.0 -clock virt_PHY_RX_CLOCK -add_delay [get_ports {PHY_RX[*]}] 				
+set_input_delay  -max 0.6 -clock virt_PHY_RX_CLOCK  -clock_fall -add_delay [get_ports {PHY_RX[*]}]	
+set_input_delay  -min -1.0 -clock virt_PHY_RX_CLOCK -clock_fall -add_delay [get_ports {PHY_RX[*]}]	
+
+set_input_delay  -max 0.6  -clock virt_PHY_RX_CLOCK -add_delay [get_ports {RX_DV}] 
+set_input_delay  -min -1.0 -clock virt_PHY_RX_CLOCK -add_delay [get_ports {RX_DV}] 				
+set_input_delay  -max 0.6 -clock virt_PHY_RX_CLOCK  -clock_fall -add_delay [get_ports {RX_DV}]	
+set_input_delay  -min -1.0 -clock virt_PHY_RX_CLOCK -clock_fall -add_delay [get_ports {RX_DV}]	
 
 #TLV320 Data in +/- 20nS setup and hold
 set_input_delay  20  -clock virt_CBCLK  {CDOUT} -add_delay
@@ -126,15 +136,16 @@ set_output_delay  10 -clock $clock_12_5MHz {ASMI_interface:ASMI_int_inst|ASMI:AS
 #122.88MHz clock for Tx DAC 
 set_output_delay 0.8 -clock _122MHz {DACD[*]} -add_delay
 
-# Altera suggestion
+set_output_delay  -max 1.0  -clock PHY_TX_CLOCK [get_ports {PHY_TX[*]}] -add_delay
+set_output_delay  -min -0.8 -clock PHY_TX_CLOCK [get_ports {PHY_TX[*]}]  -add_delay
+set_output_delay  -max 1.0  -clock PHY_TX_CLOCK [get_ports {PHY_TX[*]}]  -clock_fall -add_delay
+set_output_delay  -min -0.8 -clock PHY_TX_CLOCK [get_ports {PHY_TX[*]}]  -clock_fall -add_delay 
 
-set_output_delay  -max 1.0  -clock PHY_TX_CLOCK [get_ports {PHY_TX[*] PHY_TX_EN}] -add_delay
+set_output_delay  -max 1.0  -clock PHY_TX_CLOCK [get_ports {PHY_TX_EN}] -add_delay
+set_output_delay  -min -0.8 -clock PHY_TX_CLOCK [get_ports {PHY_TX_EN}]  -add_delay
+set_output_delay  -max 1.0  -clock PHY_TX_CLOCK [get_ports {PHY_TX_EN}]  -clock_fall -add_delay
+set_output_delay  -min -0.8 -clock PHY_TX_CLOCK [get_ports {PHY_TX_EN}]  -clock_fall -add_delay 
 
-set_output_delay  -min -0.8 -clock PHY_TX_CLOCK [get_ports {PHY_TX[*] PHY_TX_EN}]  -add_delay
-
-set_output_delay  -max 1.0  -clock PHY_TX_CLOCK [get_ports {PHY_TX[*] PHY_TX_EN}]  -clock_fall -add_delay
-
-set_output_delay  -min -0.8 -clock PHY_TX_CLOCK [get_ports {PHY_TX[*] PHY_TX_EN}]  -clock_fall -add_delay 
 
 # Attenuators - min is referenced to falling edge of clock 
 set_output_delay  10  -clock data_clk { ATTN_DATA* ATTN_LE* MICBIAS_ENABLE MICBIAS_SELECT MIC_SIG_SELECT PTT_SELECT } -add_delay
@@ -195,15 +206,15 @@ set_clock_groups -asynchronous  -group { \
 # Set Maximum Delay (for setup or recovery; low-level, over-riding timing adjustments)
 #************************************************************** 
 
-set_max_delay -from _122MHz -to _122MHz 9
-set_max_delay -from _122MHz -to PLL_IF_inst|altpll_component|auto_generated|pll1|clk[3] 5
-set_max_delay -from LTC2208_122MHz -to LTC2208_122MHz 15
 set_max_delay -from PLL_IF_inst|altpll_component|auto_generated|pll1|clk[0] -to PLL_IF_inst|altpll_component|auto_generated|pll1|clk[3] 3
-set_max_delay -from network_inst|rgmii_send_inst|tx_pll_inst|altpll_component|auto_generated|pll1|clk[0] -to tx_clock 18
-set_max_delay -from network_inst|rgmii_send_inst|tx_pll_inst|altpll_component|auto_generated|pll1|clk[0] -to network_inst|rgmii_send_inst|tx_pll_inst|altpll_component|auto_generated|pll1|clk[0] 18
-set_max_delay -from tx_clock -to network_inst|rgmii_send_inst|tx_pll_inst|altpll_component|auto_generated|pll1|clk[0] 18
-set_max_delay -from tx_clock -to tx_clock 18
+set_max_delay -from _122MHz -to _122MHz 9
 set_max_delay -from network_inst|rgmii_send_inst|tx_pll_inst|altpll_component|auto_generated|pll1|clk[0] -to PHY_TX_CLOCK 9
+set_max_delay -from LTC2208_122MHz -to PLL_IF_inst|altpll_component|auto_generated|pll1|clk[3] 5
+set_max_delay -from LTC2208_122MHz -to LTC2208_122MHz 15
+set_max_delay -from network_inst|rgmii_send_inst|tx_pll_inst|altpll_component|auto_generated|pll1|clk[0] -to tx_clock 19
+set_max_delay -from network_inst|rgmii_send_inst|tx_pll_inst|altpll_component|auto_generated|pll1|clk[0] -to network_inst|rgmii_send_inst|tx_pll_inst|altpll_component|auto_generated|pll1|clk[0] 19
+set_max_delay -from tx_clock -to network_inst|rgmii_send_inst|tx_pll_inst|altpll_component|auto_generated|pll1|clk[0] 19
+set_max_delay -from tx_clock -to tx_clock 19
 set_max_delay -from PHY_RX_CLOCK -to PHY_RX_CLOCK 9
 
 #**************************************************************
@@ -217,8 +228,7 @@ set_max_delay -from PHY_RX_CLOCK -to PHY_RX_CLOCK 9
 #**************************************************************
 
 set_min_delay -from virt_PHY_RX_CLOCK -to PHY_RX_CLOCK -3
-#set_min_delay -from PHY_RX_CLOCK -to PHY_RX_CLOCK -1
-
+set_min_delay -from PHY_RX_CLOCK -to PHY_RX_CLOCK -1
 set_min_delay -from PLL_IF_inst|altpll_component|auto_generated|pll1|clk[2] -to PLL_IF_inst|altpll_component|auto_generated|pll1|clk[1] -1
 
 

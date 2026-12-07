@@ -55,11 +55,22 @@ module phy_cfg(
 wire [15:0] values [8:0];
 assign values[8] = {6'b0, allow_1Gbit, 9'b0};
 assign values[7] = 16'h8104;
-assign values[6] = 16'h8070;  //rx and tx clock delay, in 0.12 ns units to reg 104h, changed 25 Sept
-//Mostly OK, Seq=> 1,65 on RX assign values[6] = 16'ha077;  //rx and tx clock delay, in 0.12 ns units to reg 104h, changed 25 Sept
-//OK,1.5k Seq=>59 assign values[6] = 16'h9070;  //rx and tx clock delay, in 0.12 ns units to reg 104h, changed 25 Sept
+assign values[6] = {8'h50, 8'h70};  //rx and tx clock delay, in 0.12 ns units to reg 104h, changed 25 Sept
+//not as good as 7070 seq 16 always assign values[6] = {8'h40, 8'h70};  //rx and tx clock delay, in 0.12 ns units to reg 104h, changed 25 Sept
+//wont do DHCP assign values[6] = {8'h50, 8'h73};  //rx and tx clock delay, in 0.12 ns units to reg 104h, changed 25 Sept
+//wont do DHCP assign values[6] = {8'h53, 8'h70};  //rx and tx clock delay, in 0.12 ns units to reg 104h, changed 25 Sept
+//wont do DHCP assign values[6] = {8'h50, 8'h77};  //rx and tx clock delay, in 0.12 ns units to reg 104h, changed 25 Sept
+//PS OK 1536 1.8-6 but var seq on rx&tx assign values[6] = {8'h50, 8'h60};  //rx and tx clock delay, in 0.12 ns units to reg 104h, changed 25 Sept
+//PS OK 1536 1.8-6 but seq 2 on tx assign values[6] = {8'h50, 8'h80};  //rx and tx clock delay, in 0.12 ns units to reg 104h, changed 25 Sept
+//PS OK 1536 1.8-6 but seq 24 always assign values[6] = {8'h50, 8'h90};  //rx and tx clock delay, in 0.12 ns units to reg 104h, changed 25 Sept
+//wont do DHCP assign values[6] = {8'h50, 8'h50};  //rx and tx clock delay, in 0.12 ns units to reg 104h, changed 25 Sept
+//wont do DHCP assign values[6] = {8'h90, 8'h70};  //rx and tx clock delay, in 0.12 ns units to reg 104h, changed 25 Sept
+//almost as good as 5070 but PS probs @ 1536 assign values[6] = {8'h70, 8'h70};  //rx and tx clock delay, in 0.12 ns units to reg 104h, changed 25 Sept
+//not as good as below no PS on 180 & more seq errs assign values[6] = {8'h30, 8'h70};  //rx and tx clock delay, in 0.12 ns units to reg 104h, changed 25 Sept
+//OK 1.8-6 @ 1536 (1 seq err) assign values[6] = {8'h50, 8'h70};  //rx and tx clock delay, in 0.12 ns units to reg 104h, changed 25 Sept
 assign values[5] = 16'h8105;
-assign values[4] = 16'h4444;			// no Rx pad skews, reg 105h		
+assign values[4] = 16'h0000;			// no Rx pad skews, reg 105h		
+// 5070, always seq 24 no ps on 160 assign values[4] = 16'h3333;			// no Rx pad skews, reg 105h		
 assign values[3] = 16'h8106;
 assign values[2] = 16'h7777;			// no Tx pad skews, reg 106h, added 25th Sept
 assign values[1] = 16'h1300;

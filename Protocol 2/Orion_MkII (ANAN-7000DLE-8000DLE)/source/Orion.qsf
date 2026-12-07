@@ -247,6 +247,9 @@ set_location_assignment PIN_AH30 -to bias_ctrl
 
 
 
+
+
+
 set_global_assignment -name QIP_FILE Polyphase_FIR/firromHd.qip
 set_global_assignment -name QIP_FILE Polyphase_FIR/firromHc.qip
 set_global_assignment -name QIP_FILE Polyphase_FIR/firromHb.qip
@@ -329,6 +332,8 @@ set_global_assignment -name VERILOG_FILE Tx_specific_C&C.v
 set_global_assignment -name VERILOG_FILE Rx_specific_C&C.v
 set_global_assignment -name VERILOG_FILE High_Priority_CC.v
 set_global_assignment -name VERILOG_FILE General_CC.v
+set_global_assignment -name VERILOG_FILE tx_atten.v
+set_global_assignment -name VERILOG_FILE tx_dac.v
 set_global_assignment -name QIP_FILE Polyphase_FIR/firram48.qip
 set_global_assignment -name QIP_FILE Ethernet/Rx_mux.qip
 set_global_assignment -name CDF_FILE Chain1.cdf
@@ -345,6 +350,4 @@ set_global_assignment -name SEARCH_PATH ethernet/
 set_global_assignment -name SEARCH_PATH Ethernet/
 set_global_assignment -name SEARCH_PATH Polyphase_FIR/
 set_global_assignment -name SEARCH_PATH polyphase_fir/
-
-
 set_instance_assignment -name PARTITION_HIERARCHY root_partition -to | -section_id Top

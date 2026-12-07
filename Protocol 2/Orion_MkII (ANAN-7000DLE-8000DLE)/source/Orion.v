@@ -538,6 +538,14 @@
 			 - Updated SPI.v to ensure data is constant throughout transfer
 			 - Changed FW version number to v1.5
 
+2019	Jan  15 - (N1GP) Put receiver_inst1 back to using fifo_clear
+			 - Replaced _122MHz with _122_90 as clock for loading temp_DACD samples
+			 - Adjusted Clock delay from 1.0 to 2.8 to 1.0 to 2.6 per datasheet table 7-1
+			 - Copied in sdc timings from the Orion MkI v1.5 
+
+2019  Jan 19 - (VK6PH) change clock for Rx Attenuator from CMCLK (12.288MHz) to  CBCLK(3.072MHz)
+			 since new version of DAT-33A-SP+ attenuator chip is not reliable at faster clock speed.
+			 - Changed FW version number to v1.6
 */
 
 module Orion(
@@ -746,7 +754,7 @@ parameter M_TPD   = 4;
 parameter IF_TPD  = 2;
 
 localparam board_type = 8'h05;		  	// 00 for Metis, 01 for Hermes, 02 for Griffin, 03 for Angelia, and 05 for Orion
-parameter  Orion_version = 8'd15;			// FPGA code version
+parameter  Orion_version = 8'd16;			// FPGA code version
 parameter  protocol_version = 8'd37;	// openHPSDR protocol version implemented
 
 //--------------------------------------------------------------
@@ -774,7 +782,6 @@ wire timer_reset = (HW_reset1 | HW_reset2 | HW_reset3 | HW_reset4);
 
 reg [27:0] sec_count;
 wire HW_timeout;
-
 always @ (posedge rx_clock)
 begin
 	if (HW_timer_enable) begin
@@ -785,7 +792,7 @@ begin
 	else sec_count <= 28'd0;
 end
 
- assign HW_timeout = (sec_count >= 28'd250_000_000) ? 1'd1 : 1'd0;   
+ assign HW_timeout = (sec_count >= 28'd250_000_000) ? 1'd1 : 1'd0;
 
 
 //---------------------------------------------------------
@@ -964,7 +971,6 @@ wire mic_fifo_rdreq;
 wire [7:0]Rx_data[0:NR-1];
 wire fifo_ready[0:NR-1];
 wire fifo_rdreq[0:NR-1];
-reg [9:0] send_state;
 
 sdr_send #(board_type, NR, master_clock, protocol_version) sdr_send_inst(
 	//inputs
@@ -1012,7 +1018,7 @@ sdr_send #(board_type, NR, master_clock, protocol_version) sdr_send_inst(
 //---------------------------------------------------------
 
 
-TLV320_SPI TLV (.clk(CMCLK), .CMODE(CMODE), .nCS(nCS), .MOSI(MOSI), .SSCK(SSCK), .boost(Mic_boost), .line(Line_In), .line_in_gain(Line_In_Gain), .mute(0));
+TLV320_SPI TLV (.clk(CMCLK), .CMODE(CMODE), .nCS(nCS), .MOSI(MOSI), .SSCK(SSCK), .boost(Mic_boost), .line(Line_In), .line_in_gain(Line_In_Gain));
 
 //-------------------------------------------------------------------------
 //			Determine number of I&Q samples per frame when in Sync or Mux mode
@@ -1170,16 +1176,12 @@ endgenerate
 */
 
 wire [11:0]	mic_rdused; 
-wire mic_wr_full;
-wire mic_rd_full;
-wire mic_rd_empty;
-
+							  
 Mic_fifo Mic_fifo_inst(.wrclk (CBCLK),.rdreq (mic_fifo_rdreq),.rdclk (tx_clock),.wrreq (mic_data_ready), 
-		.rdfull(mic_rd_full), .rdempty(mic_rd_empty), .data ({mic_data[7:0], mic_data[15:8]}), .q (Mic_data), .wrfull(mic_wr_full),
+							  .data ({mic_data[7:0], mic_data[15:8]}), .q (Mic_data), .wrfull(),
                        .rdusedw(mic_rdused), .aclr(!run)); 
 
 wire mic_fifo_ready = mic_rdused > 12'd131 ? 1'b1 : 1'b0;		// used to indicate that fifo has enough data to send to PC.					  
-//wire mic_fifo_ready;
 							  
 //----------------------------------------------
 //		Get mic data from  TLV320 in I2S format 
@@ -1189,7 +1191,6 @@ wire [15:0] mic_data;
 wire mic_data_ready;
 
 mic_I2S mic_I2S_inst (.clock(CBCLK), .CLRCLK(CLRCLK), .in(CDOUT), .mic_data(mic_data), .ready(mic_data_ready));
-//mic_I2S mic_I2S_inst (.run(run), .mic_rdused(mic_rdused), .fifo_ready(mic_fifo_ready), .clock(CBCLK), .CLRCLK(CLRCLK), .in(CDOUT), .mic_data(mic_data), .data_ready(mic_data_ready));
 
 	 
 //------------------------------------------------
@@ -1478,7 +1479,7 @@ reg [15:0]temp_ADC[0:1];
 reg [15:0] temp_DACD;
 //reg [15:0] x;
 
-always @ (posedge _122MHz)
+always @ (posedge _122_90)
 	temp_DACD <={C122_cordic_i_out[21:8], 2'b00};
 	//temp_DACD <= C122_cordic_i_out[22:7]; 	//for predistortion use (PureSignal)
 
@@ -1524,7 +1525,7 @@ wire       [7:0] C122_RxADC[0:NR-1];
 wire       [7:0] C122_SyncRx[0:NR-1];
 wire      [31:0] C122_phase_word[0:NR-1]; 
 wire [15:0] select_input_RX[0:NR-1];		// set receiver module input sources
-reg 		 			frequency_change[0:NR-1];  // bit set when frequency of Rx[n] changes
+reg	frequency_change[0:NR-1];  // bit set when frequency of Rx[n] changes
 
 generate
 genvar c;
@@ -1575,7 +1576,6 @@ endgenerate
 
 	receiver2 receiver_inst0(   
 	//control
-	//.reset(fifo_clear || !C122_run || !C122_EnableRx0_7[0]),
 	.reset(fifo_clear || !C122_run),
 	.clock(C122_clk),
 	.sample_rate(C122_SampleRate[0]),
@@ -1590,7 +1590,6 @@ endgenerate
 
 	receiver2 receiver_inst1(   
 	//control
-	//.reset(fifo_clear || !C122_run || !C122_EnableRx0_7[0]),  
 	.reset(fifo_clear || !C122_run),
 	.clock(C122_clk),
 	.sample_rate(C122_SampleRate[1]),
@@ -2089,8 +2088,8 @@ wire [4:0] atten1;
 assign atten0 = FPGA_PTT ? atten0_on_Tx : Attenuator0;
 assign atten1 = FPGA_PTT ? atten1_on_Tx : Attenuator1; 
 
-Attenuator Attenuator_ADC0 (.clk(CMCLK), .data(atten0), .ATTN_CLK(ATTN_CLK),   .ATTN_DATA(ATTN_DATA),   .ATTN_LE(ATTN_LE));
-Attenuator Attenuator_ADC1 (.clk(CMCLK), .data(atten1), .ATTN_CLK(ATTN_CLK_2), .ATTN_DATA(ATTN_DATA_2), .ATTN_LE(ATTN_LE_2));
+Attenuator Attenuator_ADC0 (.clk(CBCLK), .data(atten0), .ATTN_CLK(ATTN_CLK),   .ATTN_DATA(ATTN_DATA),   .ATTN_LE(ATTN_LE));
+Attenuator Attenuator_ADC1 (.clk(CBCLK), .data(atten1), .ATTN_CLK(ATTN_CLK_2), .ATTN_DATA(ATTN_DATA_2), .ATTN_LE(ATTN_LE_2));
 
 
 //----------------------------------------------

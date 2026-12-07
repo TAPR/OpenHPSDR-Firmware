@@ -112,7 +112,7 @@ reg do_reset;
 reg [2:0] spi_state;
 reg [5:0] data_count;
 reg [47:0] previous_Alex_data;
-reg loop_count; 		// used to send data word twice each time the data word changes
+//reg loop_count; 		// used to send data word twice each time the data word changes
  
 always @ (posedge spi_clock)
 begin
@@ -161,14 +161,14 @@ case (spi_state)
 	end
 3'd6:	begin
 	Rx_load_strobe <= 1'b0;				// reset Rx strobe
-	loop_count <= loop_count + 1'b1; // loop_count increments each time the SPI data word is sent after a word change is detected
-	if (loop_count == 1'b1) begin			
-			data_count <= 6'd47;				// set starting bit count to 47
-			spi_state <= 3'd1;			// send data word twice
-		end
-		else begin
+//	loop_count <= loop_count + 1'b1; // loop_count increments each time the SPI data word is sent after a word change is detected
+//	if (loop_count == 1'b1) begin			
+//			data_count <= 6'd47;				// set starting bit count to 47
+//			spi_state <= 3'd1;			// send data word twice
+//		end
+//		else begin
 			spi_state <= 3'd0;						// reset for next run
-		end
+//		end
 	end
 	
 endcase
