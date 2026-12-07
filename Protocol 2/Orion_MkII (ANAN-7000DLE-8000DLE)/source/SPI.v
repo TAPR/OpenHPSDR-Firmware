@@ -110,7 +110,8 @@ module SPI(
 
 reg [3:0] spi_state;
 reg [5:0] data_count;
-reg [47:0] previous_Alex_data; 
+reg [47:0] previous_Alex_data;
+reg delay1; 
  
 always @ (posedge spi_clock)
 begin
@@ -118,7 +119,9 @@ case (spi_state)
 0:	begin
 		if (reset | ( enable & (Alex_data != previous_Alex_data))) begin
 			data_count <= 6'd47;				// set starting bit count to 47
-			spi_state <= 4'd1;
+			delay1 <= delay1 + 1'b1;					// allow overflow
+			if (delay1 == 1'b1) spi_state <= 4'd0; // effect is to delay one clock cycle
+			else spi_state <= 4'd1;						// after data word changes before sending it to the bus
 		end
 	end		
 1:	begin
