@@ -27,7 +27,7 @@
 
 /* 
 
- When moving from conventional to sync DDC mode for PureSignal we first inhibit any further writes to the Rx0 fifo.
+ When moving to/from conventional to sync DDC mode for PureSignal or Diversity modes we first inhibit any further writes to the Rx0 fifo.
  We then need to ensure there is no Rx0 DDC data currently being sent (phy_ready indicates this).
 
  We then reset the Rx0 fifo. We then wait until the 48 to 8 bit converter is looking for the first byte of data from DDC Rx0,
@@ -36,44 +36,62 @@
  */
 
 module Mux_clear ( 
+				input reset,
 				input clock,
 				input Mux,
 				input phy_ready,
 				input convert_state,
 				input fifo_empty,
+				input [15:0] SampleRate,
 				output reg fifo_write_enable,
-				output reg fifo_clear
+				output reg fifo_clear,				// used to reset DDC0
+				output reg fifo_clear1				// used to reset DDC1
 				);
 
 reg [1:0]state;
-reg [16:0]counter;
+reg previous_mux = 0;
+reg [15:0]previous_SampleRate;
+reg [15:0] counter;
+	
 	
 always @ (posedge clock)   
 begin 
 	case (state)
 	0: begin 
-			if (Mux) begin 	// if Mux is set flush the FIFO buffer
-					fifo_write_enable <= 0;  // prevent writing to fifo input
+	   counter <= 16'd2000; //RRK was 1000
+			if (Mux != previous_mux  || SampleRate != previous_SampleRate) begin 	// if Mux or sampleRate changes state then continue
+					fifo_write_enable <= 0;  	// prevent writing to fifo input
 					// wait for output side of fifo to empty
 					if (phy_ready) begin 
-						fifo_clear <= 1;	
+						fifo_clear <= 1;		// clear both DDC0 and DDC1 fifos 
+						fifo_clear1 <= 1;
 						state <= 1;
 					end 
 			end
-			else fifo_write_enable <= 1; 		// enable writing to fifo input
-		end
-// wait until the fifo is empty		
-	1: begin 
-			if (convert_state  && fifo_empty) begin 			// wait until 48 to 8 converter is in correct state. 
-					fifo_write_enable <= 1; 
+			else begin  
+					fifo_write_enable <= 1; 		// enable writing to fifo input
 					fifo_clear <= 0;
-					state <= 2;
+					fifo_clear1 <= 0;
 			end 
+		end
+// wait until the fifo is empty & converter is in correct state. 		
+	1: begin 
+			if (counter == 16'd0) begin // leave fifo_clear active for long enough for other modules to see it. 
+				fifo_clear1 <= 0;
+				if (convert_state /* && fifo_empty */) begin 			// wait until 48 to 8 converter is in correct state. 
+						fifo_write_enable <= 1; 
+						fifo_clear <= 0;
+						state <= 2;
+				end 
+			end
+			
+			else counter <= counter - 16'd1;
 		end 	
-// wait for Mux to be released. 
+// set previous states and back to sart 
 	2: begin
-			if (!Mux)
-				state = 0;
+			previous_mux <= Mux; 	// save current mux mode
+			previous_SampleRate <= SampleRate;
+			state <= 0;
 		end 
 
 	endcase

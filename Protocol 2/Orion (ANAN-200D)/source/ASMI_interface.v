@@ -34,7 +34,7 @@ module ASMI_interface (clock, busy, erase, erase_ACK, IF_Rx_used, rdreq, IF_PHY_
 
 input 	wire 	clock;
 input 	wire 	erase;
-input 	wire 	[9:0]IF_Rx_used;
+input 	wire 	[10:0]IF_Rx_used;
 input  	wire  	erase_done_ACK;
 input  	wire	send_more_ACK;
 input   wire	[7:0]IF_PHY_data;

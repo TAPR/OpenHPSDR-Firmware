@@ -53,7 +53,8 @@ Format changed to match Protocol Discussion paper 5 Dec 2014
 			55	59	Bits - User logic in		[0] = IO0….[7] = IO7
 
 
-
+2018  Mar 28 - Added FPGA_PTT input, if set then update rate = 1mS so the FW & REV data is 
+				   received by Thetis fast enough to calculate SWR. 
 							
 */
 
@@ -73,15 +74,19 @@ module CC_encoder (
 							input [15:0]Supply_volts,
 							input [15:0]User_ADC1,
 							input [15:0]User_ADC2,
-							input [3:0] User_IO,
-							input empty,
-							input full,							
-						   output reg [7:0] CC_data[0:56],
-							output reg ready
+							input [7:0] User_IO,
+							input pk_detect_ack,		// from Orion_ADC
+							input FPGA_PTT,
+							input [15:0] Debug_data,
+						
+							output reg [7:0] CC_data[0:55],
+							output reg ready,
+							output reg pk_detect_reset // to Orion_ADC 
+							
 							);
 							
 parameter update_rate = 200; 					// number of mS between updates if no change in data	
-parameter NR = 8; 								 
+parameter NR;
 
 // move all C&C data to tx_clock domain
 
@@ -110,7 +115,7 @@ begin
 			else new_frequency <= 0;	
 	end
 
-	{memory[0],    temp[0]}  <=  {temp[0],  1'b0, full, empty, locked_10MHz, new_frequency, Dash, Dot, PTT};  // sent in real time
+	{memory[0],    temp[0]}  <=  {temp[0],  3'b0, locked_10MHz, new_frequency, Dash, Dot, PTT};  // sent in real time
 	{memory[1],    temp[1]}  <=  {temp[1],  6'b0, ADC1_overload, ADC0_overload};
 	{memory[2],    temp[2]}  <=  {temp[2],  Exciter_power[15:8]};
 	{memory[3],    temp[3]}	 <=  {temp[3],  Exciter_power[7:0]};		
@@ -120,27 +125,34 @@ begin
 	{memory[19],  temp[19]}  <= {temp[19],  REV_power[7:0]};	
 	
 	// RAM 20 - 44 not presently used - intialised to zero
+	{memory[26],  temp[26]}  <= {temp[26],  Debug_data[15:8]};
+	{memory[27],  temp[27]}  <= {temp[27],  Debug_data[7:0]};
 	
 	{memory[45],  temp[45]}  <= {temp[45],  Supply_volts[15:8]}; 								
 	{memory[46],  temp[46]}  <= {temp[46],  Supply_volts[7:0]}; 
 	
-	// RAM 47 - 52 not presently used - intialised to zero
+	// RAM 47 - 50 not presently used - intialised to zero
+	{memory[51],  temp[51]}  <= {temp[51], User_ADC2[15:8]};
+	{memory[52],  temp[52]}  <= {temp[52], User_ADC2[7:0]};
 	{memory[53],  temp[53]}  <= {temp[53], User_ADC1[15:8]};		// User_ADC1 input 
-	{memory[54],  temp[54]}  <= {temp[54], User_ADC1[7:0]};	
-						
-	{memory[55],  temp[55]}  <= {temp[55],  4'b0, User_IO};		// sent in real time
+	{memory[54],  temp[54]}  <= {temp[54], User_ADC1[7:0]};							
+	{memory[55],  temp[55]}  <= {temp[55],  User_IO};				// sent in real time
 				   memory[56]   <= 8'd0;  									// spare
 end	
 	
 // set ready flag when C&C data changes. Clear flag when ACK received
 
-reg [2:0] state = 0;
-reg [5:0] count = 0;
+
+reg [2:0]  state = 0;
+reg [5:0]  count = 0;
 reg [24:0] counter = 0;
+reg [7:0]  rate;
+
+assign rate = FPGA_PTT ? 8'd1 : update_rate;   // if Txing then use 1mS update rate
 
 always @ (posedge clock)	
 begin
-	if (counter == (update_rate * 125000)) begin	
+	if (counter >= (rate * 125000)) begin	
 		counter <= 25'd0;
 		if (state == 0) state <= 1;	  // no need to send data if its already in progress	
 	end
@@ -158,8 +170,8 @@ begin
 				state <= 1;
 			end 				
 			else  	
-				for (count = 0 ; count  < 6'd57 ; count = count + 6'd1)  // update all status 
-					 CC_data[count] <= memory[count];
+				for (count = 0; count < 6'd56; count = count + 6'd1) // update all status (56 bytes)
+				CC_data[count] <= memory[count];
 		end 
 		
 	1: begin 
@@ -168,8 +180,10 @@ begin
 				counter <= 25'd0;
 				count <= 6'b0;
 				ready <= 1'b0;
+				pk_detect_reset <= 1'b1;		// signal Orion_ADC to begin new pk detect interval
 				state <= 0;
 			end
+			if (pk_detect_ack) pk_detect_reset <= 1'b0;  // clear pk detect reset once Orion_ADC receives interval reset signal
 		end 
 
 default: state <= 0;

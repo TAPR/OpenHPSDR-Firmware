@@ -36,7 +36,8 @@ module phy_cfg(
   input clock,        //2.5 MHZ
   input init_request,
   input allow_1Gbit,  //speed selection jumper: open 
-  
+  input reg [7:0] oc,
+
   //output
   output reg [1:0] speed,
   output reg duplex,
@@ -55,11 +56,12 @@ module phy_cfg(
 wire [15:0] values [8:0];
 assign values[8] = {6'b0, allow_1Gbit, 9'b0};
 assign values[7] = 16'h8104;
-assign values[6] = {8'hF0, 8'hFF};  //rx and tx clock delay, in 0.12 ns units to reg 104h  // was F0/c0 E ok D stops C OK 
+//assign values[6] = {8'h40, 8'h77};  //rx and tx clock delay, in 0.12 ns units to reg 104h, changed 25 Sept
+assign values[6] = {rxc, rxctl, txc, txctl};  //rx and tx clock delay, in 0.12 ns units to reg 104h, changed 25 Sept
 assign values[5] = 16'h8105;
 assign values[4] = 16'h0000;			// no Rx pad skews, reg 105h		
 assign values[3] = 16'h8106;
-assign values[2] = 16'hFFFF;			// no Tx pad skews, reg 106h, added 25th Sept
+assign values[2] = 16'h7777;			// no Tx pad skews, reg 106h, added 25th Sept
 assign values[1] = 16'h1300;
 assign values[0] = 16'hxxxx;
 
@@ -78,10 +80,11 @@ assign addresses[0] = 31;
 
 reg [3:0] word_no; 
 
-
-
-
-
+reg [3:0] rxc = 4'h4;
+reg [3:0] rxctl = 4'h0;
+reg [3:0] txc = 4'h7;
+reg [3:0] txctl = 4'h7;
+reg last_oc = 0;  
 
 //-----------------------------------------------------------------------------
 //                            state machine
@@ -103,9 +106,33 @@ reg state = READING;
 
 always @(posedge clock)  
   begin
-  if (init_request || (allow_1Gbit != last_allow_1Gbit)) 
+  if (last_oc != oc[1]) begin
+	if (oc[1]) begin
+		if (oc[3:2] == 2'b00) begin
+			rxc <= {oc[4],oc[5],oc[6],oc[7]};
+		end
+		else if (oc[3:2] == 2'b10) begin
+			rxctl <= {oc[4],oc[5],oc[6],oc[7]};
+		end
+		else if (oc[3:2] == 2'b01) begin
+			txc <= {oc[4],oc[5],oc[6],oc[7]};
+		end
+		else if (oc[3:2] == 2'b11) begin
+			txctl <= {oc[4],oc[5],oc[6],oc[7]};
+		end
+		init_required <= 1;
+	end
+	last_oc <= oc[1];
+  end
+
+  if (init_request || (allow_1Gbit != last_allow_1Gbit)) begin
+    rxc <= 4'h4;
+    rxctl <= 4'h0;
+    txc <= 4'h7;
+    txctl <= 4'h7;
     init_required <= 1;
-  
+  end
+
   if (ready)
     case (state)
       READING:

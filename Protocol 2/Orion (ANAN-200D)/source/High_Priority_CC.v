@@ -98,7 +98,7 @@ module High_Priority_CC
 			);
 			
 parameter port = 16'd1027;	
-parameter NR = 8;		
+parameter NR;
 
 localparam 
 				IDLE = 1'd0,
@@ -188,7 +188,7 @@ begin
 						  22: temp_Rx_frequency3 [23:16] <= udp_rx_data;
 						  23: temp_Rx_frequency3 [15:8]  <= udp_rx_data;
 						  24: temp_Rx_frequency3 [7:0]   <= udp_rx_data; 
-						 
+
 						  25: temp_Rx_frequency4 [31:24] <= udp_rx_data; 
 						  26: temp_Rx_frequency4 [23:16] <= udp_rx_data;
 						  27: temp_Rx_frequency4 [15:8]  <= udp_rx_data;
@@ -203,7 +203,7 @@ begin
 						  34: temp_Rx_frequency6 [23:16] <= udp_rx_data;
 						  35: temp_Rx_frequency6 [15:8]  <= udp_rx_data;
 						  36: temp_Rx_frequency6 [7:0]   <= udp_rx_data; 						  
-	
+
 						 329:	Tx0_frequency [31:24]  <= udp_rx_data;
 						 330:	Tx0_frequency [23:16]  <= udp_rx_data;					
 						 331:	Tx0_frequency [15:8]   <= udp_rx_data;
@@ -216,11 +216,11 @@ begin
 								Rx_frequency[1] <= temp_Rx_frequency1;
 								Rx_frequency[2] <= temp_Rx_frequency2;					
 								Rx_frequency[3] <= temp_Rx_frequency3;		
-//								Rx_frequency[4] <= temp_Rx_frequency4;
-//								Rx_frequency[5] <= temp_Rx_frequency5;
-//								Rx_frequency[6] <= temp_Rx_frequency6;
+
+								Rx_frequency[4] <= temp_Rx_frequency4;
+								Rx_frequency[5] <= temp_Rx_frequency5;
+								Rx_frequency[6] <= temp_Rx_frequency6;
 								end
-		
 						1401:	Open_Collector 		  <=  udp_rx_data;
 						1402:	User_Outputs 			  <=  udp_rx_data;
 						1403:	Mercury_Attenuator     <=  udp_rx_data;	

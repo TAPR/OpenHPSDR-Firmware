@@ -55,6 +55,7 @@ localparam
 	ST_TX 			= 6'd5, 
 	ST_DONE 		= 6'd6,
 	ST_UNREACHABLE 	= 6'd7;
+	
 reg[5:0] state = ST_IDLE;
 reg [2:0] byte_no;
 reg [31:0] sum;				
@@ -78,9 +79,9 @@ always @(posedge rx_clock)
           // detection of ICMP dest/port unreachable packet
           if (rx_data == 8'h03) state <= ST_UNREACHABLE;
           else
-          state <= (rx_data == 8'h08) ? ST_HEADER : ST_DONE; 
+            state <= (rx_data == 8'h08) ? ST_HEADER : ST_DONE; 
           end // if (rx_enable)
-          end  
+        end  
 
       ST_HEADER:    
         //premature end of packet
@@ -92,20 +93,21 @@ always @(posedge rx_clock)
         //next header byte
         else byte_no <= byte_no - 3'd1;
 
-      ST_PAYLOAD:
+      ST_PAYLOAD: begin
         //end of payload data, reply
         if (!rx_enable) state <= ST_TXREQ;
         //not enough space in fifo
         else if (fifo_full) state <= ST_DONE;
-        else 
-          begin
+        
+        //Allow during fifo_full for timing as data is invalid
+        if (rx_enable) begin
           //update checksum
           if (length[0]) sum <= sum + {24'b0, rx_data};  // sum is 32 bits so need to add 24 
           else sum <= sum + {16'd0, rx_data, 8'b0};      // need to form 16 bits from two 8 bit values hence toggle using length[0]  
           //count payload bytes
           length <= length + 16'd1;
-          end
-        
+        end
+      end
       //wait for permission to send
       ST_TXREQ: if (sending_sync) state <= ST_TX;    
 
@@ -114,6 +116,7 @@ always @(posedge rx_clock)
       
       //end of discarded packet
       ST_DONE: if (!rx_enable) state <= ST_IDLE;
+      
       // Detection of ICMP dest/port unreachable packet
       ST_UNREACHABLE:
         begin
@@ -141,27 +144,38 @@ wire fifo_empty;
 wire [7:0] fifo_data;
 
 //fifo read and write clocks
-reg rx_clk_en = 1'b0;
-always @(negedge rx_clock)
-  rx_clk_en <= (state == ST_IDLE) || (state == ST_HEADER) || (state == ST_PAYLOAD);
-reg tx_clk_en = 1'b0;
-always @(negedge tx_clock) 
-  tx_clk_en <= sending;  
-wire fifo_clock = rx_clk_en? rx_clock : tx_clk_en? tx_clock : 1'b0; 
+//reg rx_clk_en = 1'b0;
+//always @(negedge rx_clock)
+//  rx_clk_en <= (state == ST_IDLE) || (state == ST_HEADER) || (state == ST_PAYLOAD);
+//reg tx_clk_en = 1'b0;
+//always @(negedge tx_clock) 
+//  tx_clk_en <= sending;  
+//wire fifo_clock = rx_clk_en? rx_clock : tx_clk_en? tx_clock : 1'b0; 
 
 
         
-icmp_fifo icmp_fifo_inst (
-  .clock(fifo_clock),
-  .data(rx_data),
-  .rdreq(fifo_read),
-  .sclr(fifo_clear),
-  .wrreq(fifo_write),
-  .empty(fifo_empty),
-  .full(fifo_full),
-  .q(fifo_data)
-  );
+//icmp_fifo icmp_fifo_inst (
+//  .clock(fifo_clock),
+//  .data(rx_data),
+//  .rdreq(fifo_read),
+//  .sclr(fifo_clear),
+//  .wrreq(fifo_write),
+//  .empty(fifo_empty),
+//  .full(fifo_full),
+//  .q(fifo_data)
+//  );
 
+icmp_fifo icmp_fifo_inst (
+  .aclr(fifo_clear),
+  .data(rx_data),
+  .rdclk(tx_clock),
+  .rdreq(fifo_read),
+  .wrclk(rx_clock),
+  .wrreq(fifo_write),
+  .q(fifo_data),
+  .rdempty(fifo_empty),
+  .wrfull(fifo_full)
+);
 
   
 //-----------------------------------------------------------------------------
@@ -198,18 +212,18 @@ always @(posedge tx_clock)
   if (reset | fifo_empty ) sending <= false;
   else if (tx_enable) sending <= true;
   //(tx_byte_no) update
-  if (!sending) tx_byte_no <= 3'd3;
-  else if (tx_byte_no != 3'd0) tx_byte_no <= tx_byte_no - 3'd1; 
+  if (!sending) tx_byte_no <= 3'b100;
+  else tx_byte_no <= {1'b0,tx_byte_no[2:1]};
   end
       
   
 assign tx_active = (tx_enable | sending); // & ~fifo_empty;
 
-assign fifo_read = (tx_byte_no == 0) && sending && tx_active;
+assign fifo_read = (tx_byte_no == 3'h0) && sending && tx_active;
 
-assign tx_data = (tx_byte_no == 3)? 8'b0 :
-                 (tx_byte_no == 2)? checksum[15:8] :
-                 (tx_byte_no == 1)? checksum[7:0] :
+assign tx_data = (tx_byte_no[2])? 8'b0 :
+                 (tx_byte_no[1])? checksum[15:8] :
+                 (tx_byte_no[0])? checksum[7:0] :
                   fifo_data; 
 
   
