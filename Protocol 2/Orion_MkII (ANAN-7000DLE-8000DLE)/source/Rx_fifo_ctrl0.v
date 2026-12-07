@@ -68,7 +68,7 @@ module Rx_fifo_ctrl0(
 	output reg fifo_clear
 	);
 	
-parameter NR = 7;	
+parameter NR;
 	
 reg [4:0]state;
 reg test; 
@@ -92,13 +92,13 @@ else begin
 	
 	1:	begin
 			if (fifo_full) state <= 14; 		// clear fifo, will need to do this if code has been idle
-			else if(Sync == 8'b1) begin 
-				if (spd_rdy /*&& spd_rdy2 */) begin 
-					wrenable <= 1'b1;
-					data_out <= Sync_data_in_I[23:16];
-					state <= 2;
-				end 
-			end
+//			else if(Sync == 8'b1) begin 
+//				if (spd_rdy /* && spd_rdy2 */) begin 
+//					wrenable <= 1'b1;
+//					data_out <= Sync_data_in_I[23:16];
+//					state <= 2;
+//				end 
+//			end
 			else if (spd_rdy) begin 
 					wrenable <= 1'b1;
 					data_out <= Sync_data_in_I[23:16];

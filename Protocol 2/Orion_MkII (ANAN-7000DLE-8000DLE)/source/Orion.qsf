@@ -29,7 +29,8 @@ set_global_assignment -name DEVICE EP4CGX150DF31C7
 set_global_assignment -name TOP_LEVEL_ENTITY Orion
 set_global_assignment -name ORIGINAL_QUARTUS_VERSION "13.0 SP1"
 set_global_assignment -name PROJECT_CREATION_TIME_DATE "22:57:39  JANUARY 08, 2014"
-set_global_assignment -name LAST_QUARTUS_VERSION 16.0.0
+set_global_assignment -name LAST_QUARTUS_VERSION "17.0.2 Lite Edition"
+set_global_assignment -name NUM_PARALLEL_PROCESSORS ALL
 set_global_assignment -name MIN_CORE_JUNCTION_TEMP 0
 set_global_assignment -name MAX_CORE_JUNCTION_TEMP 85
 set_global_assignment -name DEVICE_FILTER_PACKAGE FBGA
@@ -84,16 +85,16 @@ set_location_assignment PIN_A18 -to DACD[11]
 set_location_assignment PIN_B18 -to DACD[12]
 set_location_assignment PIN_A17 -to DACD[13]
 set_location_assignment PIN_C17 -to DAC_ALC
-set_location_assignment PIN_AE20 -to DEBUG_LED1
-set_location_assignment PIN_AE19 -to DEBUG_LED2
-set_location_assignment PIN_AE18 -to DEBUG_LED3
-set_location_assignment PIN_AE17 -to DEBUG_LED4
+set_location_assignment PIN_AD23 -to DEBUG_LED10
+set_location_assignment PIN_AE20 -to DEBUG_LED9
+set_location_assignment PIN_AE19 -to DEBUG_LED8
+set_location_assignment PIN_AE18 -to DEBUG_LED7
+set_location_assignment PIN_AE17 -to DEBUG_LED6
 set_location_assignment PIN_AE16 -to DEBUG_LED5
-set_location_assignment PIN_AD23 -to DEBUG_LED6
-set_location_assignment PIN_AD16 -to DEBUG_LED7
-set_location_assignment PIN_AA21 -to DEBUG_LED8
-set_location_assignment PIN_AA20 -to DEBUG_LED9
-set_location_assignment PIN_AA18 -to DEBUG_LED10
+set_location_assignment PIN_AD16 -to DEBUG_LED4
+set_location_assignment PIN_AA21 -to DEBUG_LED3
+set_location_assignment PIN_AA20 -to DEBUG_LED2
+set_location_assignment PIN_AA18 -to DEBUG_LED1
 set_location_assignment PIN_A26 -to DITH
 set_location_assignment PIN_G30 -to DITH_2
 set_location_assignment PIN_AK29 -to FPGA_PLL
@@ -225,25 +226,38 @@ set_global_assignment -name RESERVE_DCLK_AFTER_CONFIGURATION "USE AS REGULAR IO"
 set_location_assignment PIN_C18 -to DACD[15]
 set_location_assignment PIN_A16 -to DACD[14]
 set_location_assignment PIN_E24 -to CTRL_TRSW
-set_location_assignment PIN_AK20 -to DRV_PA_EN
+set_location_assignment PIN_AK20 -to DRIVER_PA_EN
 set_location_assignment PIN_AF16 -to LED_D23
 set_location_assignment PIN_AG16 -to LED_D47
 set_location_assignment PIN_AK8 -to SW1
-set_global_assignment -name VERILOG_FILE Polyphase_FIR/firromHd.v
+set_location_assignment PIN_AG17 -to D48
+set_location_assignment PIN_D18 -to TX_ATTEN[0]
+set_location_assignment PIN_D17 -to TX_ATTEN[1]
+set_location_assignment PIN_D23 -to TX_ATTEN[2]
+set_location_assignment PIN_D24 -to TX_ATTEN[3]
+set_location_assignment PIN_D25 -to TX_ATTEN[4]
+set_location_assignment PIN_E21 -to TX_ATTEN[5]
+set_location_assignment PIN_K22 -to TX_ATTEN_SELECT
+set_location_assignment PIN_AK21 -to TX_ATTN_CLK
+set_location_assignment PIN_AK24 -to TX_ATTN_DATA
+set_location_assignment PIN_AK22 -to TX_ATTN_LE
+set_location_assignment PIN_D20 -to TX_ATTN_MODE
+set_instance_assignment -name WEAK_PULL_UP_RESISTOR ON -to TX_ATTEN_SELECT
+set_location_assignment PIN_AH30 -to bias_ctrl
+
+
+
+set_global_assignment -name IP_SEARCH_PATHS "/home/mh/Desktop/SDR/HPSDR/LATEST/PHIL/Orion_MkII_Protocol_2_v1.3_N1GP_3-30_restored"
+
+
 set_global_assignment -name QIP_FILE Polyphase_FIR/firromHd.qip
-set_global_assignment -name VERILOG_FILE Polyphase_FIR/firromHc.v
 set_global_assignment -name QIP_FILE Polyphase_FIR/firromHc.qip
-set_global_assignment -name VERILOG_FILE Polyphase_FIR/firromHb.v
 set_global_assignment -name QIP_FILE Polyphase_FIR/firromHb.qip
-set_global_assignment -name VERILOG_FILE Polyphase_FIR/firromHa.v
 set_global_assignment -name QIP_FILE Polyphase_FIR/firromHa.qip
 set_global_assignment -name VERILOG_FILE Mux_clear.v
 set_global_assignment -name VERILOG_FILE Rx_fifo_ctrl0.v
-set_global_assignment -name VERILOG_FILE Multiply2.v
 set_global_assignment -name QIP_FILE Multiply2.qip
 set_global_assignment -name VERILOG_FILE Ethernet/Rx_fifo.v
-set_global_assignment -name VERILOG_FILE Polyphase_FIR/firram48.v
-set_global_assignment -name VERILOG_FILE sine_table_256.v
 set_global_assignment -name QIP_FILE sine_table_256.qip
 set_global_assignment -name MIF_FILE sine_256.mif
 set_global_assignment -name VERILOG_FILE Ethernet/send_data.v
@@ -251,7 +265,6 @@ set_global_assignment -name VERILOG_FILE byte_to_32bits.v
 set_global_assignment -name VERILOG_FILE audio_I2S.v
 set_global_assignment -name VERILOG_FILE Rx_fifo_ctrl.v
 set_global_assignment -name VERILOG_FILE Mic_fifo_ctrl.v
-set_global_assignment -name VERILOG_FILE Mic_fifo.v
 set_global_assignment -name VERILOG_FILE Ethernet/rgmii_recv.v
 set_global_assignment -name VERILOG_FILE iambic.v
 set_global_assignment -name VERILOG_FILE Ethernet/udp_send.v
@@ -279,12 +292,10 @@ set_global_assignment -name VERILOG_FILE Ethernet/arp.v
 set_global_assignment -name VERILOG_FILE Polyphase_FIR/firx2r2.v
 set_global_assignment -name VERILOG_FILE receiver2.v
 set_global_assignment -name VERILOG_FILE sidetone.v
-set_global_assignment -name VERILOG_FILE profile_ROM.v
 set_global_assignment -name QIP_FILE profile_ROM.qip
 set_global_assignment -name VERILOG_FILE profile.v
 set_global_assignment -name MIF_FILE profile.mif
 set_global_assignment -name SDC_FILE Orion.sdc
-set_global_assignment -name VERILOG_FILE SP_fifo.v
 set_global_assignment -name VERILOG_FILE PHY_fifo.v
 set_global_assignment -name VERILOG_FILE Orion_ADC.v
 set_global_assignment -name VERILOG_FILE Orion.v
@@ -299,7 +310,6 @@ set_global_assignment -name VERILOG_FILE DHCP.v
 set_global_assignment -name VERILOG_FILE EEPROM.v
 set_global_assignment -name VERILOG_FILE EPCS_fifo.v
 set_global_assignment -name VERILOG_FILE Apollo.v
-set_global_assignment -name VERILOG_FILE C122_PLL.v
 set_global_assignment -name VERILOG_FILE cdc_mcp.v
 set_global_assignment -name VERILOG_FILE cdc_sync.v
 set_global_assignment -name VERILOG_FILE cic.v
@@ -338,12 +348,10 @@ set_global_assignment -name QIP_FILE PLL_CMCLK.qip
 set_global_assignment -name QIP_FILE PLL_CBCLK.qip
 set_global_assignment -name QIP_FILE PLL_CLRCLK.qip
 set_global_assignment -name QIP_FILE tx_pll.qip
-set_global_assignment -name SEARCH_PATH polyphase_fir/
-set_global_assignment -name SEARCH_PATH ethernet/
-set_global_assignment -name SEARCH_PATH Ethernet/ -tag from_archive
-set_global_assignment -name SEARCH_PATH Polyphase_FIR/ -tag from_archive
-set_global_assignment -name SEARCH_PATH I2S_receive_test/output_files/ -tag from_archive
-set_global_assignment -name SEARCH_PATH VE3NEA/ -tag from_archive
-set_global_assignment -name SEARCH_PATH Angelia_Joe_7Rx/ -tag from_archive
 set_global_assignment -name QIP_FILE PLL_30MHz.qip
+set_global_assignment -name SEARCH_PATH ethernet/
+set_global_assignment -name SEARCH_PATH Ethernet/
+set_global_assignment -name SEARCH_PATH I2S_receive_test/output_files/
+set_global_assignment -name SEARCH_PATH Polyphase_FIR/
+set_global_assignment -name SEARCH_PATH polyphase_fir/
 set_instance_assignment -name PARTITION_HIERARCHY root_partition -to | -section_id Top

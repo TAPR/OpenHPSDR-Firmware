@@ -152,8 +152,8 @@
 		Sep    2 - High_Priority_CC mod to latch Rx frequency after it changes.
 					- Rx2 not work.  Removed phase wire for Rx2.
 				   - Works, saved as today's date. 
-				 3 - High_Priority_CC output reg [31:0]Rx_frequency[0:NR-1] /* ramstyle = "logic" */  /* saved as today's date_1
-				   - sdr_send.v input [7:0]Rx_data[0:NR-1] /* ramstyle = "logic" */  /* saved as today's date_2
+				 3 - High_Priority_CC output reg [31:0]Rx_frequency[0:NR-1] -- ramstyle = "logic" --  -- saved as today's date_1 --
+				   - sdr_send.v input [7:0]Rx_data[0:NR-1] ramstyle = "logic" --  -- saved as today's date_2 --
 					- Works. Sent as release to Doug, Warren and Joe. 
 					- Saved as today's date.					
 				 4 - Testing Alex data - set NR = 2.
@@ -384,7 +384,7 @@
 						and SPI.v
 					- modified High_Priority_CC.v to properly parse the 48-bit Alex data word for MkII
 					- changed hardware ID to 5 for Orion MkII
-					- added DRV_PA_EN, SW1, and  code and FPGA pin assignments for MkII
+					- added DRIVER_PA_EN, SW1, and  code and FPGA pin assignments for MkII
 					- modified 10MHz ref and 122.88MHZ XOR code for MkII board use
 					- eliminated EXT_C10_PLL, not needed for the MkII board
 					- removed OSC_ENABLE, not needed on the MkII board
@@ -503,7 +503,28 @@
 					- removed all max/min delay constraints from Orion.sdc
 					- iteratively retimed/compiled until timing closed
 					
-					
+2018	Feb  10  - Merged files from Hermes-Lite project and those provided by Rick, N1GP.
+				   - Fixed bug that caused non response to Discovery request.
+				   - retimed	
+					- set version to 11.7
+					- Archived project as Angelia_Protocol_2_v11.7-Quartus-17
+					- removed almost_full and almost_empty flags since no longer required by Simon, G4ELI, SDR-Radio software
+					- corrected text explaining external 10MHz reference operation
+					- released as 11.7 and archived as before. 
+
+2018	Feb  21  - (N1GP) Merged files from Orion_MkII protocol 1 to provide support for Tx Attenuator.
+				   -  If TX_ATTEN_SELECT (K22) is low then uses Tx attenuator, if high then uses DAC current only to control Tx power.
+				      Note that I/O pin K22 is assigned a weak pull-up so high if external resistor is not fitted to pull low. 
+				      The pull-up is added using the Assignment Editor, add a new line with: 
+				      TO						Assignment Name 			Value 	Enabled 
+				      TX_ATTEN_SELECT			Weak Pull-Up Resistor 		On	 	Yes 
+				   -  Added Tx Attenuator I/O to sdc file.
+				   -  Added ROMs for Tx Attenuator (Tx_Atten) and PWM (Tx_DAC) values.
+				      See 'Tx Power Control Using Attenuator.xlsx' for method of calculating values.
+		Mar  28  - Modified CC_encoder so that data is sent every mS if FPGA_PTT is active i.e. HW is transmitting.
+					  This is so that Thetis receives FWD and REV voltages fast enough to calculate SWR.
+					  
+
 */
 
 module Orion(
@@ -582,6 +603,14 @@ module Orion(
   output ADCCLK,
   input  ADCMISO,
   output nADCCS, 
+  
+  //Tx Attenuator (F1912)
+  output TX_ATTN_LE,					// High for parallel mode
+  output TX_ATTN_CLK,				// not used in parallel mode  
+  output TX_ATTN_DATA,				// not used in parallel mode
+  output [5:0] TX_ATTEN,		   // [0] = bit 0, [1] = bit 1, [2] = bit 4, [3] = bit 8 etc.
+  output TX_ATTN_MODE,				// Low for parallel mode 
+  input	TX_ATTEN_SELECT,			// Low for Tx attenuator, high for DAC current
  
   //alex/apollo spi
   output SPI_SDO,                //SPI data to Alex or Apollo 
@@ -601,14 +630,15 @@ module Orion(
   input  KEY_DOT,                //dot input from J11
   input  KEY_DASH,               //dash input from J11
   output FPGA_PTT,               //high turns Q4 on for PTTOUT
-  input  MODE2,                  //jumper J14 on Orion MkII (currently hardcoded to 1'b1 to allow 1GB speed)
+  input  MODE2,                  //jumper J14 on Orion: 1 if removed = ECPS128; 0 if jumpered = ECPQ128A
   input  ANT_TUNE,               //atu
   output IO1,                    //high to mute AF amp    
   input  IO2,                    //PTT, used by Apollo 
   input  SW1,							//bootloader mode switch option
-  output DRV_PA_EN,
+  output DRIVER_PA_EN,
   output CTRL_TRSW,		
-  
+  output bias_ctrl,					//controls pin 10 of J16 (BUFF_OUT) via U20 and FPGA pin AH30 (BUFF_OUT_FPGA) for 7000DLE support
+
   //user digital inputs
   input  IO4,                    
   input  IO5,							// TX INHIBIT digital input
@@ -684,13 +714,15 @@ assign PGA_2 = 0;
 assign SHDN = 1'b0;				   		// normal LTC2208 operation
 assign SHDN_2 = 1'b0;
 
+assign bias_ctrl = 1'b0;					// low turns on bias for PA on 7000DLE
+
 assign NCONFIG = IP_write_done || reset_FPGA;
 
 wire speed = 1'b1; // high for 1000T
 
-initial DRV_PA_EN = 1'b0;					// ensure PA bias is OFF initially
+initial DRIVER_PA_EN = 1'b0;					// ensure PA bias is OFF initially
 
-assign  DRV_PA_EN = FPGA_PTT; 			// PA bias switching, low turns PA bias ON during Tx
+assign  DRIVER_PA_EN = FPGA_PTT; 			// PA bias switching, low turns PA bias ON during Tx
 
 assign  CTRL_TRSW = FPGA_PTT && XVTR_ENABLE;
 
@@ -701,8 +733,8 @@ parameter M_TPD   = 4;
 parameter IF_TPD  = 2;
 
 localparam board_type = 8'h05;		  	// 00 for Metis, 01 for Hermes, 02 for Griffin, 03 for Angelia, and 05 for Orion
-parameter  Orion_version = 8'd12;			// FPGA code version
-parameter  protocol_version = 8'd33;	// openHPSDR protocol version implemented
+parameter  Orion_version = 8'd13;			// FPGA code version
+parameter  protocol_version = 8'd37;	// openHPSDR protocol version implemented
 
 //--------------------------------------------------------------
 // Reset Lines - C122_rst, IF_rst, SPI_Alex_reset
@@ -713,7 +745,7 @@ wire SPI_Alex_rst;
 wire C122_rst;
 wire SPI_clk;
 	
-assign IF_rst = network_state; //(network_state < 4'h8);  // hold code in reset until Ethernet code is running.
+assign IF_rst = network_state;  // hold code in reset until Ethernet code is running.
 
 
 // transfer IF_rst to 122.88MHz clock domain to generate C122_rst
@@ -739,7 +771,7 @@ begin
 	else sec_count <= 28'd0;
 end
 
- assign HW_timeout = (sec_count >= 28'd250_000_000) ? 1'd1 : 1'd0;
+ assign HW_timeout = (sec_count >= 28'd250_000_000) ? 1'd1 : 1'd0;   
 
 
 
@@ -760,14 +792,15 @@ wire _122_90;
 
 // Generate CMCLK (12.288MHz), CBCLK(3.072MHz) and CLRCLK (48kHz) from 122.88MHz using PLL
 // NOTE: CBCLK is generated at 90 degrees 
-PLL_IF PLL_IF_inst (.inclk0(_122MHz), .c0(CMCLK), .c1(CBCLK), .c2(CLRCLK), .c3(_122_90), .locked());
-
+//RRK PLL_IF PLL_IF_inst (.inclk0(_122MHz), .c0(CMCLK), .c1(CBCLK), .c2(CLRCLK), .c3(_122_90), .locked());
+//RRK CBCLK now 180 degs, as in P1: so that LRCLK occurs on negative edge of BCLK
+PLL_IF PLL_IF_inst (.inclk0(C122_clk), .c0(CMCLK), .c1(CBCLK), .c2(CLRCLK), .c3(_122_90), .locked());
 pulsegen pulse  (.sig(CBCLK), .rst(IF_rst), .clk(!CMCLK), .pulse(C122_cbrise));  // pulse on rising edge of BCLK for Rx/Tx frequency calculations
 
 //-----------------------------------------------------------------------------
 //                           network module
 //-----------------------------------------------------------------------------
-//wire [4:0] network_state;
+
 wire network_state;
 wire speed_1Gbit;
 wire clock_12_5MHz;
@@ -800,6 +833,7 @@ network network_inst (
   .set_ip(set_ip),
   .assign_ip(assign_ip),
   .port_ID(port_ID), 
+  .oc(Open_Collector), 
   
   // outputs
   .clock_12_5MHz(clock_12_5MHz),
@@ -862,6 +896,8 @@ wire set_up;
 wire [31:0] assign_ip;
 wire [15:0]to_port;
 wire [31:0] PC_seq_number;				// sequence number sent by PC when programming
+wire discovery_ACK;
+wire discovery_ACK_sync;
 
 
 sdr_receive sdr_receive_inst(
@@ -875,6 +911,7 @@ sdr_receive sdr_receive_inst(
 	.EPCS_wrused(EPCS_wrused),
 	.local_mac(local_mac),
 	.to_port(to_port),
+	.discovery_ACK(discovery_ACK_sync),	// set when discovery reply request received by sdr_send
 	
 	//outputs
 	.discovery_reply(discovery_reply),
@@ -897,12 +934,13 @@ wire wideband_sync;
 wire discovery_reply_sync;
 
 // transfer tx clock domain signals to rx clock domain
-sync sync_inst1(.clock(rx_clock), .sig_in(udp_tx_active), .sig_out(sending_sync)); 
+sync sync_inst1(.clock(rx_clock), .sig_in(udp_tx_active), .sig_out(sending_sync));   
+sync sync_inst2(.clock(rx_clock), .sig_in(discovery_ACK), .sig_out(discovery_ACK_sync));
+
 // transfer rx clock domain signals to tx clock domain  
 sync sync_inst5(.clock(tx_clock), .sig_in(discovery_reply), .sig_out(discovery_reply_sync)); 
 sync sync_inst6(.clock(tx_clock), .sig_in(run), .sig_out(run_sync)); 
 sync sync_inst7(.clock(tx_clock), .sig_in(wideband), .sig_out(wideband_sync));
-
 
 
 //-----------------------------------------------------------------------------
@@ -915,6 +953,7 @@ wire mic_fifo_rdreq;
 wire [7:0]Rx_data[0:NR-1];
 wire fifo_ready[0:NR-1];
 wire fifo_rdreq[0:NR-1];
+reg [9:0] send_state;
 
 sdr_send #(board_type, NR, master_clock, protocol_version) sdr_send_inst(
 	//inputs
@@ -953,7 +992,8 @@ sdr_send #(board_type, NR, master_clock, protocol_version) sdr_send_inst(
 	.mic_fifo_rdreq(mic_fifo_rdreq),		// high to indicate read from mic fifo required
 	.CC_ack(CC_ack),							// ack to CC_encoder that send request received
 	.WB_ack(WB_ack),							// ack to WB controller that send request received	
-	.phy_ready(phy_ready)					// set when PHY is not sending DDC data
+	.phy_ready(phy_ready),					// set when PHY is not sending DDC data
+	.discovery_ACK(discovery_ACK) 		// set to acknowlege discovery reply received
 	 ); 		
 
 //---------------------------------------------------------
@@ -961,7 +1001,7 @@ sdr_send #(board_type, NR, master_clock, protocol_version) sdr_send_inst(
 //---------------------------------------------------------
 
 
-TLV320_SPI TLV (.clk(CMCLK), .CMODE(CMODE), .nCS(nCS), .MOSI(MOSI), .SSCK(SSCK), .boost(Mic_boost), .line(Line_In), .line_in_gain(Line_In_Gain));
+TLV320_SPI TLV (.clk(CMCLK), .CMODE(CMODE), .nCS(nCS), .MOSI(MOSI), .SSCK(SSCK), .boost(Mic_boost), .line(Line_In), .line_in_gain(Line_In_Gain), .mute(0));
 
 //-------------------------------------------------------------------------
 //			Determine number of I&Q samples per frame when in Sync or Mux mode
@@ -1021,20 +1061,22 @@ wire [11:0] Rx_used[0:NR-1];
 wire        Rx_fifo_clr[0:NR-1];
 wire 			Rx_fifo_empty;
 wire 			fifo_clear;
+wire 			fifo_clear1;
 wire 			write_enable;
 wire 			phy_ready;
 wire 			convert_state;
+wire 			C122_run;
 
 // This is just for Rx0 since it can sync with Rx1.
 
 		Rx_fifo Rx0_fifo_inst(.wrclk (C122_clk),.rdreq (fifo_rdreq[0]),.rdclk (tx_clock),.wrreq (Rx_fifo_wreq[0] && write_enable), 
 							 .data (Rx_fifo_data[0]), .q (Rx_data[0]), .wrfull(Rx_fifo_full[0]), .rdempty(Rx_fifo_empty),
 							 .rdusedw(Rx_used[0]), .aclr (IF_rst | Rx_fifo_clr[0] | !run | fifo_clear ));  											
-							 
-		Rx_fifo_ctrl0 #(NR) Rx0_fifo_ctrl_inst( .reset(!run || !EnableRx0_7[0] ), .clock(C122_clk), .data_in_I(rx_I[1]), .data_in_Q(rx_Q[1]),
-													.spd_rdy(strobe[0]), .spd_rdy2(strobe[1]), .fifo_full(Rx_fifo_full[0]), .Rx_fifo_empty(Rx_fifo_empty),  //.Rx_number(d),
-													.wrenable(Rx_fifo_wreq[0]), .data_out(Rx_fifo_data[0]), .fifo_clear(Rx_fifo_clr[0]),
-													.Sync_data_in_I(rx_I[0]), .Sync_data_in_Q(rx_Q[0]), .Sync(C122_SyncRx[0]), .convert_state(convert_state));	
+							  
+		Rx_fifo_ctrl0 #(NR) Rx0_fifo_ctrl_inst( .reset(!C122_run || !C122_EnableRx0_7[0] ), .clock(C122_clk), .data_in_I(rx_I[1]), .data_in_Q(rx_Q[1]), // was rx_Q[1]
+							.spd_rdy(strobe[0]), .spd_rdy2(strobe[1]), .fifo_full(Rx_fifo_full[0]), .Rx_fifo_empty(C122_Rx_fifo_empty),  //.Rx_number(d),
+							.wrenable(Rx_fifo_wreq[0]), .data_out(Rx_fifo_data[0]), .fifo_clear(Rx_fifo_clr[0]),
+							.Sync_data_in_I(rx_I[0]), .Sync_data_in_Q(rx_Q[0]), .Sync(C122_SyncRx[0]), .convert_state(convert_state));	
 													
 		assign  fifo_ready[0] = (Rx_used[0] > 12'd1427) ? 1'b1 : 1'b0;  // used to signal that fifo has enough data to send to PC
 		
@@ -1042,33 +1084,47 @@ wire 			convert_state;
 // Then reset fifo then wait for 48 to 8 converter to be looking for Rx0 DDC data at first byte. Then enable write to fifo again.
 
 
-// move flags into corrent clock domains
+// move flags into correct clock domains
 wire C122_phy_ready;
+wire C122_Rx_fifo_empty;
 cdc_sync #(1) cdc_phyready  (.siga(phy_ready), .rstb(C122_rst), .clkb(C122_clk), .sigb(C122_phy_ready));
+cdc_sync #(1) cdc_Rx_fifo_empty  (.siga(Rx_fifo_empty), .rstb(C122_rst), .clkb(C122_clk), .sigb(C122_Rx_fifo_empty));
 
-Mux_clear Mux_clear_inst( .clock(C122_clk), .Mux(C122_SyncRx[0][1]), .phy_ready(C122_phy_ready), .convert_state(convert_state),
-								  .fifo_clear(fifo_clear), .fifo_write_enable(write_enable), .fifo_empty(Rx_fifo_empty));		
-		
-		
-		
+cdc_sync #(1) C122_run_sync  (.siga(run), .rstb(C122_rst), .clkb(C122_clk), .sigb(C122_run));
+cdc_sync #(16) C122_EnableRx0_7_sync  (.siga(EnableRx0_7), .rstb(C122_rst), .clkb(C122_clk), .sigb(C122_EnableRx0_7));
+
+Mux_clear Mux_clear_inst( .clock(C122_clk), .Mux(C122_SyncRx[0][1]), .phy_ready(C122_phy_ready), .convert_state(convert_state), .SampleRate(C122_SampleRate[0]),
+								  .fifo_clear(fifo_clear), .fifo_clear1(fifo_clear1), .fifo_write_enable(write_enable), .fifo_empty(C122_Rx_fifo_empty), .reset(!C122_run));	
+								  
+		Rx_fifo Rx1_fifo_inst(.wrclk (C122_clk),.rdreq (fifo_rdreq[1]),.rdclk (tx_clock),.wrreq (Rx_fifo_wreq[1]), 
+							 .data (Rx_fifo_data[1]), .q (Rx_data[1]), .wrfull(Rx_fifo_full[1]),
+							 .rdusedw(Rx_used[1]), .aclr (IF_rst | Rx_fifo_clr[1] | !C122_run | fifo_clear1));   // ***** added fifo_clear1
+
+		Rx_fifo_ctrl #(NR) Rx1_fifo_ctrl_inst( .reset(!C122_run || !C122_EnableRx0_7[1]), .clock(C122_clk),   
+							.spd_rdy(strobe[1]), .fifo_full(Rx_fifo_full[1]), //.Rx_number(d),
+							.wrenable(Rx_fifo_wreq[1]), .data_out(Rx_fifo_data[1]), .fifo_clear(Rx_fifo_clr[1]),
+							.Sync_data_in_I(rx_I[1]), .Sync_data_in_Q(rx_Q[1]), .Sync(0));
+													
+		assign  fifo_ready[1] = (Rx_used[1] > 12'd1427) ? 1'b1 : 1'b0;  // used to signal that fifo has enough data to send to PC
+
 generate
 genvar d;
 
-for (d = 1 ; d < NR; d++)
+for (d = 2 ; d < NR; d++)
 	begin:p
 
 		Rx_fifo Rx_fifo_inst(.wrclk (C122_clk),.rdreq (fifo_rdreq[d]),.rdclk (tx_clock),.wrreq (Rx_fifo_wreq[d]), 
 							 .data (Rx_fifo_data[d]), .q (Rx_data[d]), .wrfull(Rx_fifo_full[d]),
-							 .rdusedw(Rx_used[d]), .aclr (IF_rst | Rx_fifo_clr[d] | !run ));
+							 .rdusedw(Rx_used[d]), .aclr (IF_rst | Rx_fifo_clr[d] | !C122_run));
 
-		// Convert 48 bit Rx I&Q data (24bit I, 24 bit Q) into 8 bits to feed Tx FIFO. Only run if EnableRx0_7[0] is set.
+		// Convert 48 bit Rx I&Q data (24bit I, 24 bit Q) into 8 bits to feed Tx FIFO. Only run if EnableRx0_7[x] is set.
 		// If Sync[n] enabled then select the data from the receiver to be synchronised.
 		// Do this by using C122_SyncRx(n) to select the required receiver I & Q data.
 
-		Rx_fifo_ctrl #(NR) Rx0_fifo_ctrl_inst( .reset(!run || !EnableRx0_7[d] ), .clock(C122_clk),
-													.spd_rdy(strobe[d]), .fifo_full(Rx_fifo_full[d]), //.Rx_number(d),
-													.wrenable(Rx_fifo_wreq[d]), .data_out(Rx_fifo_data[d]), .fifo_clear(Rx_fifo_clr[d]),
-													.Sync_data_in_I(rx_I[d]), .Sync_data_in_Q(rx_Q[d]), .Sync(0));
+		Rx_fifo_ctrl #(NR) Rx0_fifo_ctrl_inst( .reset(!C122_run || !C122_EnableRx0_7[d]), .clock(C122_clk),   
+							.spd_rdy(strobe[d]), .fifo_full(Rx_fifo_full[d]), //.Rx_number(d),
+							.wrenable(Rx_fifo_wreq[d]), .data_out(Rx_fifo_data[d]), .fifo_clear(Rx_fifo_clr[d]),
+							.Sync_data_in_I(rx_I[d]), .Sync_data_in_Q(rx_Q[d]), .Sync(0));
 													
 		assign  fifo_ready[d] = (Rx_used[d] > 12'd1427) ? 1'b1 : 1'b0;  // used to signal that fifo has enough data to send to PC
 
@@ -1103,12 +1159,16 @@ endgenerate
 */
 
 wire [11:0]	mic_rdused; 
-							  
+wire mic_wr_full;
+wire mic_rd_full;
+wire mic_rd_empty;
+
 Mic_fifo Mic_fifo_inst(.wrclk (CBCLK),.rdreq (mic_fifo_rdreq),.rdclk (tx_clock),.wrreq (mic_data_ready), 
-							  .data ({mic_data[7:0], mic_data[15:8]}), .q (Mic_data), .wrfull(),
+		.rdfull(mic_rd_full), .rdempty(mic_rd_empty), .data ({mic_data[7:0], mic_data[15:8]}), .q (Mic_data), .wrfull(mic_wr_full),
                        .rdusedw(mic_rdused), .aclr(!run)); 
 
 wire mic_fifo_ready = mic_rdused > 12'd131 ? 1'b1 : 1'b0;		// used to indicate that fifo has enough data to send to PC.					  
+//wire mic_fifo_ready;
 							  
 //----------------------------------------------
 //		Get mic data from  TLV320 in I2S format 
@@ -1118,6 +1178,7 @@ wire [15:0] mic_data;
 wire mic_data_ready;
 
 mic_I2S mic_I2S_inst (.clock(CBCLK), .CLRCLK(CLRCLK), .in(CDOUT), .mic_data(mic_data), .ready(mic_data_ready));
+//mic_I2S mic_I2S_inst (.run(run), .mic_rdused(mic_rdused), .fifo_ready(mic_fifo_ready), .clock(CBCLK), .CLRCLK(CLRCLK), .in(CDOUT), .mic_data(mic_data), .data_ready(mic_data_ready));
 
 	 
 //------------------------------------------------
@@ -1240,20 +1301,23 @@ wire Audio_full;
 wire Audio_empty;
 wire get_samples;
 wire [31:0]audio_data;
+wire Audio_seq_err;
+reg [12:0]Rx_Audio_Used;
 
 Rx_Audio_fifo Rx_Audio_fifo_inst(.wrclk (rx_clock),.rdreq (get_audio_samples),.rdclk (CBCLK),.wrreq(Rx_Audio_fifo_wrreq), 
-				   .data (audio_data),.q (LR_data),	.aclr(IF_rst | !run), .wrfull(Audio_full), .rdempty(Audio_empty));
+			.rdusedw(Rx_Audio_Used), .data (audio_data),.q (LR_data),	.aclr(IF_rst | !run), .wrfull(Audio_full), .rdempty(Audio_empty));
 					 
 // Manage Rx Audio data to feed to Audio FIFO  - parameter is port #
 byte_to_32bits #(1028) Audio_byte_to_32bits_inst
 			(.clock(rx_clock), .run(run), .udp_rx_active(udp_rx_active), .udp_rx_data(udp_rx_data), .to_port(to_port),
-			 .fifo_wrreq(Rx_Audio_fifo_wrreq), .data_out(audio_data), .sequence_error(), .full(Audio_full));
+			 .fifo_wrreq(Rx_Audio_fifo_wrreq), .data_out(audio_data), .sequence_error(Audio_seq_err), .full(Audio_full));
 			
 // select sidetone when CW key active and sidetone_level is not zero else Rx audio.
-wire [31:0] Rx_audio = CW_PTT && (sidetone_level != 0) ? {prof_sidetone, prof_sidetone}  : LR_data; 													 
-													 
+wire [31:0] Rx_audio;
+assign Rx_audio = CW_PTT && (sidetone_level != 0) ? {prof_sidetone, prof_sidetone}  : LR_data;
+
 // send receiver audio to TLV320 in I2S format
-audio_I2S audio_I2S_inst (.BCLK(CBCLK), .empty(Audio_empty), .LRCLK(CLRCLK), .data_in(Rx_audio), .data_out(CDIN), .get_data(get_audio_samples)); 
+audio_I2S audio_I2S_inst (.run(run), .empty(Audio_empty), .BCLK(CBCLK), .rdusedw(Rx_Audio_Used), .LRCLK(CLRCLK), .data_in(Rx_audio), .data_out(CDIN), .get_data(get_audio_samples)); 
 
 
 //----------------------------------------------------
@@ -1293,14 +1357,14 @@ Tx1_IQ_fifo Tx1_IQ_fifo_inst(.wrclk (rx_clock),.rdreq (req1),.rdclk (_122MHz),.w
 // Manage Tx I&Q data to feed to Tx  - parameter is port #
 byte_to_48bits #(1029) IQ_byte_to_48bits_inst
 			(.clock(rx_clock), .run(run), .udp_rx_active(udp_rx_active), .udp_rx_data(udp_rx_data), .to_port(to_port),
-			 .fifo_wrreq(Tx1_fifo_wrreq), .data_out(Tx1_IQ_data), .sequence_error());					 
+			 .fifo_wrreq(Tx1_fifo_wrreq), .data_out(Tx1_IQ_data), .full(1'b0), .sequence_error());					 
 
 // Ensure I&Q data is zero if not trasmitting
 wire [47:0] IQ_Tx_data = FPGA_PTT ? C122_IQ1_data : 48'b0; 													
 
-// indicate how full or empty the FIFO is 
-wire almost_full 	= (write_used > 13'd3584) ? 1'b1 : 1'b0; //(write_used[11:8] == 4'b1111) ? 1'b1 : 1'b0;  // >= 3,840 samples
-wire almost_empty = (write_used < 13'd512)  ? 1'b1 : 1'b0; //(write_used[11:9] == 4'b0001) ? 1'b1 : 1'b0;  // <= 511 samples
+// indicate how full or empty the FIFO is - was required by Simon G4ELI code but no longer required. 
+//wire almost_full 	= (write_used > 13'd3584) ? 1'b1 : 1'b0; //(write_used[11:8] == 4'b1111) ? 1'b1 : 1'b0;  // >= 3,840 samples
+//wire almost_empty = (write_used < 13'd512)  ? 1'b1 : 1'b0; //(write_used[11:9] == 4'b0001) ? 1'b1 : 1'b0;  // <= 511 samples
 
 
 
@@ -1332,11 +1396,11 @@ wire almost_empty = (write_used < 13'd512)  ? 1'b1 : 1'b0; //(write_used[11:9] =
 */
 
 wire [7:0]EPCS_data;
-wire [9:0]EPCS_Rx_used;
+wire [10:0]EPCS_Rx_used;
 wire  EPCS_rdreq;
 wire [31:0] num_blocks;  
 wire EPCS_full;
-wire [9:0] EPCS_wrused;
+wire [10:0] EPCS_wrused;
 
 
 EPCS_fifo EPCS_fifo_inst(.wrclk (rx_clock),.rdreq (EPCS_rdreq),.rdclk (clock_12_5MHz),.wrreq(EPCS_FIFO_enable),  
@@ -1350,7 +1414,7 @@ wire erase_done;
 wire erase_done_ACK;
 wire reset_FPGA;
 
-ASMI_interface  ASMI_int_inst(.clock(clock_12_5MHz), .busy(busy), .erase(erase), .erase_ACK(erase_ACK), .IF_PHY_data(EPCS_data), 
+ASMI_interface  ASMI_int_inst(.clock(clock_12_5MHz), .busy(busy), .erase(erase), .erase_ACK(erase_ACK), .IF_PHY_data(EPCS_data), .EPCS_flash(MODE2),
 							 .IF_Rx_used(EPCS_Rx_used), .rdreq(EPCS_rdreq), .erase_done(erase_done), .num_blocks(num_blocks),
 							 .send_more(send_more), .send_more_ACK(send_more_ACK), .erase_done_ACK(erase_done_ACK), .NCONFIG(reset_FPGA)); 
 							 
@@ -1460,33 +1524,24 @@ generate
 	cdc_mcp #(16) ADC_select
 	(.a_rst(C122_rst), .a_clk(rx_clock), .a_data(RxADC[c]), .a_data_rdy(Rx_data_ready), .b_rst(C122_rst), .b_clk(C122_clk), .b_data(C122_RxADC[c]));
 
-	// Select Rx(c) input, either ADC(c) or DAC 
-	//assign select_input_RX[c] = C122_RxADC[c] == 8'd2 ? temp_DACD : (C122_RxADC[c] == 8'd1 ? temp_ADC[1] : temp_ADC[0]); 
-	
 
 	// Move Rx[n] sample rate to C122 clock domain
 	cdc_mcp #(16) S_rate
 	(.a_rst(C122_rst), .a_clk(rx_clock), .a_data(RxSampleRate[c]), .a_data_rdy(Rx_data_ready), .b_rst(C122_rst), .b_clk(C122_clk), .b_data(C122_SampleRate[c]));
 	
-	
-//	receiver2 receiver_inst(   
-//	//control
-//	.clock(C122_clk),
-//	.sample_rate(C122_SampleRate[c]),
-//	.frequency(C122_frequency_HZ[c]),     // PC send phase word now
-////	.frequency(C122_phase_word[c]), 
-//	.out_strobe(strobe[c]),
-//	//input
-//	.in_data(select_input_RX[c]),
-//	//output
-//	.out_data_I(rx_I[c]),
-//	.out_data_Q(rx_Q[c])
-//	);
-	
-
-	
   end
 endgenerate
+
+always @ (posedge C122_clk) begin
+    select_input_RX[0] = C122_RxADC[0] == 8'd1 ? temp_ADC[1] : temp_ADC[0];
+    //select_input_RX[1] = temp_DACD;
+    select_input_RX[1] = C122_RxADC[1] == 8'd2 ? temp_DACD : (C122_RxADC[1] == 8'd1 ? temp_ADC[1] : temp_ADC[0]); 
+    select_input_RX[2] = C122_RxADC[2] == 8'd1 ? temp_ADC[1] : temp_ADC[0]; 
+    select_input_RX[3] = C122_RxADC[3] == 8'd1 ? temp_ADC[1] : temp_ADC[0]; 
+    select_input_RX[4] = C122_RxADC[4] == 8'd1 ? temp_ADC[1] : temp_ADC[0]; 
+    select_input_RX[5] = C122_RxADC[5] == 8'd1 ? temp_ADC[1] : temp_ADC[0]; 
+    select_input_RX[6] = C122_RxADC[6] == 8'd1 ? temp_ADC[1] : temp_ADC[0]; 
+end
 
 // move Rx phase words to C122 clock domain
 cdc_sync #(32) Rx_freq0 
@@ -1510,13 +1565,9 @@ cdc_sync #(32) Rx_freq5
 cdc_sync #(32) Rx_freq6 
 (.siga(Rx_frequency[6]), .rstb(C122_rst), .clkb(C122_clk), .sigb(C122_frequency_HZ[6]));	
 
-
-//assign select_input_RX[0] = C122_RxADC[0] == 8'd2 ? temp_DACD : (C122_RxADC[0] == 8'd1 ? temp_ADC[1] : temp_ADC[0]); 
-assign select_input_RX[0] = C122_RxADC[0] == 8'd1 ? temp_ADC[1] : temp_ADC[0]; 
-
 	receiver2 receiver_inst0(   
 	//control
-	.reset(Rx_fifo_clr[0]), // Rx_fifo_clr[0]  
+	.reset(fifo_clear || !C122_run || !C122_EnableRx0_7[0]),
 	.clock(C122_clk),
 	.sample_rate(C122_SampleRate[0]),
 	.frequency(C122_frequency_HZ[0]),     // PC send phase word now
@@ -1528,29 +1579,25 @@ assign select_input_RX[0] = C122_RxADC[0] == 8'd1 ? temp_ADC[1] : temp_ADC[0];
 	.out_data_Q(rx_Q[0])
 	);
 
-	
-assign select_input_RX[1] = C122_RxADC[1] == 8'd2 ? temp_DACD : (C122_RxADC[1] == 8'd1 ? temp_ADC[1] : temp_ADC[0]); 
-//assign select_input_RX[1] = FPGA_PTT ? temp_DACD : temp_ADC[1];
 
 	receiver2 receiver_inst1(   
 	//control
-	.reset(Rx_fifo_clr[0]),   // was Alex data ready
+	.reset(fifo_clear || !C122_run || !C122_EnableRx0_7[0]),  
 	.clock(C122_clk),
 	.sample_rate(C122_SampleRate[1]),
 	.frequency(C122_frequency_HZ[1]),     // PC send phase word now
 	.out_strobe(strobe[1]),
 	//input
-	.in_data(select_input_RX[1]),
+	.in_data(select_input_RX[1]),			  // to allow for both Diversity and PureSignal operations
 	//output
 	.out_data_I(rx_I[1]),
 	.out_data_Q(rx_Q[1])
 	);
 
-	assign select_input_RX[2] = C122_RxADC[2] == 8'd2 ? temp_DACD : (C122_RxADC[2] == 8'd1 ? temp_ADC[1] : temp_ADC[0]); 
 
 	receiver2 receiver_inst2(   
 	//control
-	.reset(0),
+	.reset(!C122_run),
 	.clock(C122_clk),
 	.sample_rate(C122_SampleRate[2]),
 	.frequency(C122_frequency_HZ[2]),     // PC send phase word now
@@ -1562,11 +1609,10 @@ assign select_input_RX[1] = C122_RxADC[1] == 8'd2 ? temp_DACD : (C122_RxADC[1] =
 	.out_data_Q(rx_Q[2])
 	);
 	
-assign select_input_RX[3] = C122_RxADC[3] == 8'd2 ? temp_DACD : (C122_RxADC[3] == 8'd1 ? temp_ADC[1] : temp_ADC[0]); 
 
 	receiver2 receiver_inst3(   
 	//control
-	.reset(0),
+	.reset(!C122_run),
 	.clock(C122_clk),
 	.sample_rate(C122_SampleRate[3]),
 	.frequency(C122_frequency_HZ[3]),     // PC send phase word now
@@ -1578,11 +1624,9 @@ assign select_input_RX[3] = C122_RxADC[3] == 8'd2 ? temp_DACD : (C122_RxADC[3] =
 	.out_data_Q(rx_Q[3])
 	);	
 	
-assign select_input_RX[4] = C122_RxADC[4] == 8'd2 ? temp_DACD : (C122_RxADC[4] == 8'd1 ? temp_ADC[1] : temp_ADC[0]); 
-
 	receiver2 receiver_inst4(   
 	//control
-	.reset(0),
+	.reset(!C122_run),
 	.clock(C122_clk),
 	.sample_rate(C122_SampleRate[4]),
 	.frequency(C122_frequency_HZ[4]),     // PC send phase word now
@@ -1595,11 +1639,10 @@ assign select_input_RX[4] = C122_RxADC[4] == 8'd2 ? temp_DACD : (C122_RxADC[4] =
 	);	
 
 	
-assign select_input_RX[5] = C122_RxADC[5] == 8'd2 ? temp_DACD : (C122_RxADC[5] == 8'd1 ? temp_ADC[1] : temp_ADC[0]); 
 
 	receiver2 receiver_inst5(   
 	//control
-	.reset(0),
+	.reset(!C122_run),
 	.clock(C122_clk),
 	.sample_rate(C122_SampleRate[5]),
 	.frequency(C122_frequency_HZ[5]),     // PC send phase word now
@@ -1612,11 +1655,10 @@ assign select_input_RX[5] = C122_RxADC[5] == 8'd2 ? temp_DACD : (C122_RxADC[5] =
 	);	
 	
 	
-assign select_input_RX[6] = C122_RxADC[6] == 8'd2 ? temp_DACD : (C122_RxADC[6] == 8'd1 ? temp_ADC[1] : temp_ADC[0]); 
 
 	receiver2 receiver_inst6(   
 	//control
-	.reset(0),
+	.reset(!C122_run),
 	.clock(C122_clk),
 	.sample_rate(C122_SampleRate[6]),
 	.frequency(C122_frequency_HZ[6]),     // PC send phase word now
@@ -1627,8 +1669,7 @@ assign select_input_RX[6] = C122_RxADC[6] == 8'd2 ? temp_DACD : (C122_RxADC[6] =
 	.out_data_I(rx_I[6]),
 	.out_data_Q(rx_Q[6])
 	);	
-	
-	
+
 // only using Rx0 and Rx1 Sync for now so can use simpler code
 	// Move SyncRx[n] into C122 clock domain
 	cdc_mcp #(8) SyncRx_inst
@@ -1639,7 +1680,7 @@ assign select_input_RX[6] = C122_RxADC[6] == 8'd2 ? temp_DACD : (C122_RxADC[6] =
 //    ADC SPI interface 
 //---------------------------------------------------------
 // generate a 30.72MHz clock for the Orion_ADC module, results in a 7.68MHz clock to the ADC78H90 chip
-PLL_30MHz PLL_30MHz_inst(.inclk0(_122MHz), .c0(userADC_clock));
+PLL_30MHz PLL_30MHz_inst(.inclk0(C122_clk), .c0(userADC_clock));
 
 wire [11:0] AIN1;  // FWD_power
 wire [11:0] AIN2;  // REV_power
@@ -1650,6 +1691,7 @@ wire [11:0] AIN6;  // holds 12 bit ADC of 13.8v measurement
 
 wire pk_detect_reset;
 wire pk_detect_ack;
+wire userADC_clock;
 
 Orion_ADC ADC_SPI(.clock(userADC_clock/*CBCLK*/), .SCLK(ADCCLK), .nCS(nADCCS), .MISO(ADCMISO), .MOSI(ADCMOSI),
 				   .AIN1(AIN1), .AIN2(AIN2), .AIN3(AIN3), .AIN4(AIN4), .AIN5(AIN5), .AIN6(AIN6),
@@ -1683,7 +1725,7 @@ assign J15_6   = SPI_TX_LOAD;      // Alex Tx_load or Apollo Enable
 wire req1;
 wire [16:0] y2_r, y2_i;
 
-CicInterpM5 #(.RRRR(640), .IBITS(24), .OBITS(17), .GBITS(38)) in2 ( _122MHz, 1'd1, req1, IQ_Tx_data[47:24],
+CicInterpM5 #(.RRRR(640), .IBITS(24), .OBITS(17), .GBITS(38)) in2 (_122MHz, 1'd1, req1, IQ_Tx_data[47:24],
 					IQ_Tx_data[23:0], y2_r, y2_i); 
 
 	
@@ -1694,7 +1736,7 @@ CicInterpM5 #(.RRRR(640), .IBITS(24), .OBITS(17), .GBITS(38)) in2 ( _122MHz, 1'd
 // Code rotates input at set frequency and produces I & Q 
 // overall cordic gain is Sqrt(2)*1.647 = 2.33 
 
-wire signed [21:0] C122_cordic_i_out; 				// use 23 bit output from CORDIC to allow for gain
+wire signed [21:0] C122_cordic_i_out; 				// use 22 bit output from CORDIC to allow for gain
 wire signed [31:0] C122_phase_word_Tx;
 
 wire signed [16:0] I;
@@ -1738,6 +1780,28 @@ end
 //  Set Power Output 
 //------------------------------------------------------------
 
+/*
+	Code used to set power output depends on hardware. If TX_ATTEN_SELECT is high then PWM DAC drive current is used.
+	If low then a digital attenuator (0-31dB in 0.5dB steps) is used to control power output.
+	Since 0.5dB steps are too course, the PWM DAC is used for fine control. The selection of attenuator step and DAC PWM 
+	settings, based on Drive_Level,is done via ROMs (Tx_Atten and Tx_DAC).
+
+*/
+
+// select Tx attenuator parallel load mode
+
+assign TX_ATTN_LE = 1'b1;
+assign TX_ATTN_MODE = 0;
+
+wire [7:0] Drive_PWM;
+
+Tx_Atten Tx_Attn_inst (.clock(CMCLK), .address(Drive_Level), .q( TX_ATTEN));  // ROM for Tx attenuator settings
+Tx_DAC   Tx_DAC_inst  (.clock(CMCLK), .address(Drive_Level), .q(Drive_PWM)); // ROM for Tx DAC settings
+
+// select DAC PWM source based on Tx_ATTEN_SELECT 
+wire [7:0] PWM_source =  TX_ATTEN_SELECT ? Drive_Level : Drive_PWM;
+
+
 // PWM DAC to set drive current to DAC. PWM_count increments 
 // using rx_clock. If the count is less than the drive 
 // level set by the PC then DAC_ALC will be high, otherwise low.  
@@ -1746,7 +1810,7 @@ reg [7:0] PWM_count;
 always @ (posedge rx_clock)
 begin 
 	PWM_count <= PWM_count + 1'b1;
-	if (Drive_Level >= PWM_count)
+	if (PWM_source >= PWM_count)
 		DAC_ALC <= 1'b1;
 	else 
 		DAC_ALC <= 1'b0;
@@ -1830,6 +1894,7 @@ wire 			 Tx_data_ready;		// indicated Tx_specific data available
 wire   [7:0] Mux;						// Rx in mux mode when bit set, [0] = Rx0, [1] = Rx1 etc 
 wire   [7:0] SyncRx[0:NR-1];			// bit set selects Rx to sync or mux with
 wire 	 [7:0] EnableRx0_7;			// Rx enabled when bit set, [0] = Rx0, [1] = Rx1 etc
+wire 	 [7:0] C122_EnableRx0_7;
 wire  [15:0] Rx_Specific_port;	// 
 wire  [15:0] Tx_Specific_port;
 wire  [15:0] High_Prioirty_from_PC_port;
@@ -1869,6 +1934,10 @@ wire 			 HW_reset2;
 wire 			 HW_reset3;
 wire 			 HW_reset4;
 wire 			 HW_timer_enable;
+wire 			 G_CC_seq_err;
+wire 			 HP_CC_seq_err;
+wire 			 TX_CC_seq_err;
+wire 			 RX_CC_seq_err;
 
 wire	Orion_micPTT_disable;
 wire	Orion_tip_ring_select;
@@ -1908,10 +1977,10 @@ General_CC #(1024) General_CC_inst // parameter is port number  ***** this data 
 			//	.Apollo_enable(Apollo_enable),	
 				.Alex_enable(Alex_enable),			
 				.data_ready(data_ready),
+				.G_CC_seq_err(G_CC_seq_err),
 				.HW_reset(HW_reset1),
 				.HW_timer_enable(HW_timer_enable)
 				);
-
 
 
 High_Priority_CC #(1027, NR) High_Priority_CC_inst  // parameter is port number 1027  ***** this data is in rx_clock domain *****
@@ -1938,11 +2007,13 @@ High_Priority_CC #(1027, NR) High_Priority_CC_inst  // parameter is port number 
 			//	.User_Outputs(),
 			//	.Mercury_Attenuator(),	
 				.Alex_data_ready(Alex_data_ready),
+				.HP_CC_seq_err(HP_CC_seq_err),
 				.HW_reset(HW_reset2),
 				.DLE_outputs(DLE_outputs)
 			);
 
 
+wire XVTR_ENABLE;
 assign XVTR_ENABLE = DLE_outputs[0];
 
 // enable AF Amp
@@ -1988,6 +2059,7 @@ Tx_specific_CC #(1026)Tx_specific_CC_inst //   // parameter is port number  ****
 				.Orion_atten_Tx1(atten1_on_Tx),
 				.Orion_atten_Tx0(atten0_on_Tx),	
 				.data_ready(Tx_data_ready),
+				.TX_CC_seq_err(TX_CC_seq_err),
 				.HW_reset(HW_reset3)
 
 			);
@@ -2009,6 +2081,7 @@ Rx_specific_CC #(1025, NR) Rx_specific_CC_inst // parameter is port number
 				.EnableRx0_7(EnableRx0_7),
 				.Rx_data_ready(Rx_data_ready),
 				.Mux(Mux),
+				.RX_CC_seq_err(RX_CC_seq_err),
 				.HW_reset(HW_reset4)
 			);			
 			
@@ -2066,9 +2139,10 @@ CC_encoder #(50, NR) CC_encoder_inst (				// 50mS update rate
 					.User_ADC1 (user_analog1),
 					.User_ADC2 (user_analog2),
 					.User_IO ({3'b0, IO2, debounce_IO8, IO6, debounce_IO5, IO4}),
-					.empty(almost_empty),
-					.full(almost_full),
 					.pk_detect_ack(pk_detect_ack),		// from Orion_ADC
+					.FPGA_PTT(FPGA_PTT),						// when set change update rate to 1mS
+					.Debug_data({6'b000000,~DEBUG_LED10,~DEBUG_LED9,~DEBUG_LED8,~DEBUG_LED7,~DEBUG_LED6,~DEBUG_LED5,~DEBUG_LED4,~DEBUG_LED3,~DEBUG_LED2,~DEBUG_LED1}),
+					//.Debug_data({8'b11011010,8'b10110111}),
 							
 					//	outputs
 					.CC_data (CC_data),
@@ -2114,6 +2188,7 @@ wire debounce_PTT;    // debounced button
 wire debounce_DOT;
 wire debounce_DASH;
 wire debounce_IO5;
+wire debounce_IO8;
 
 debounce de_PTT	(.clean_pb(debounce_PTT),  .pb(~Orion_micPTT/*!PTT*/), .clk(CMCLK));
 debounce de_DOT	(.clean_pb(debounce_DOT),  .pb(!KEY_DOT), .clk(CMCLK));
@@ -2134,10 +2209,11 @@ debounce de_IO8	(.clean_pb(debounce_IO8),  .pb(!IO8), 		 .clk(CMCLK));  // ext C
 
 
 wire osc_10MHZ; 
+wire locked_10MHz; 
 
 // Use a PLL to divide 122.88MHz clock to 10MHz for XOR operation to generate feedback voltage for 
 // the 122.88 MHz osc module							
-C122_PLL PLL_inst (.inclk0(_122MHz), .c0(osc_10MHZ), .locked());
+C122_PLL PLL_inst ( .areset(0), .inclk0(_122MHz), .c0(osc_10MHZ), .locked(locked_10MHz));
 	
 //Apply to EXOR phase detector 
 
@@ -2170,59 +2246,67 @@ assign FPGA_PLL = osc_10MHZ ^ OSC_10MHZ;		// Orion MkII
 
 */
 
-parameter half_second = 2_500_000; // at 12.288MHz clock rate
+parameter [24:0] half_second = 2_500_000; // at 12.288MHz clock rate
+parameter [24:0] fast_clock_half_second = 25_000_000; // at Gigbit PHY rate
 
-// LED0 = fast flash if no Ethernet connection, slow flash if 100T, on if 1000T
-// and swap between fast and slow flash if not full duplex
+`ifdef LEDTEST
+// Used to verify correct LED assignment, Open_Collector[1] is LS bit
+wire [3:0] led_cnt;
+assign led_cnt = {Open_Collector[4],Open_Collector[3],Open_Collector[2],Open_Collector[1]};
+
+assign DEBUG_LED1 = (led_cnt[3:0] == 4'd1) ? 1'b0 : 1'b1;
+assign DEBUG_LED2 = (led_cnt[3:0] == 4'd2) ? 1'b0 : 1'b1;
+assign DEBUG_LED3 = (led_cnt[3:0] == 4'd3) ? 1'b0 : 1'b1;
+assign DEBUG_LED4 = (led_cnt[3:0] == 4'd4) ? 1'b0 : 1'b1;
+assign DEBUG_LED5 = (led_cnt[3:0] == 4'd5) ? 1'b0 : 1'b1;
+assign DEBUG_LED6 = (led_cnt[3:0] == 4'd6) ? 1'b0 : 1'b1;
+assign DEBUG_LED7 = (led_cnt[3:0] == 4'd7) ? 1'b0 : 1'b1;
+assign DEBUG_LED8 = (led_cnt[3:0] == 4'd8) ? 1'b0 : 1'b1;
+assign DEBUG_LED9 = (led_cnt[3:0] == 4'd9) ? 1'b0 : 1'b1;
+assign DEBUG_LED10 = (led_cnt[3:0] == 4'd10) ? 1'b0 : 1'b1;
+
+`else
 
 // flash LED1 for ~ 0.2 second whenever rgmii_rx_active
-Led_flash Flash_LED1(.clock(CMCLK), .signal(network_status[2]), .LED(DEBUG_LED1), .period(half_second)); 	
+//Led_flash Flash_LED1(.clock(CMCLK), .signal(network_status[2]), .LED(DEBUG_LED1), .period(half_second)); 	
+Led_flash Flash_LED1(.clock(CBCLK), .signal(mic_wr_full), .LED(DEBUG_LED1), .period(half_second));
 
 // flash LED2 for ~ 0.2 second whenever the PHY transmits
-Led_flash Flash_LED2(.clock(CMCLK), .signal(network_status[1]), .LED(DEBUG_LED2), .period(half_second)); 
+//Led_flash Flash_LED2(.clock(CMCLK), .signal(network_status[1]), .LED(DEBUG_LED2), .period(half_second)); 
 //assign RAM_A2 = 1'b1; // turn the LED off for now. 	
+Led_flash Flash_LED2(.clock(tx_clock), .signal(mic_rd_empty), .LED(DEBUG_LED2), .period(fast_clock_half_second));
 
 // flash LED3 for ~0.2 seconds whenever ip_rx_enable
-Led_flash Flash_LED3(.clock(CMCLK), .signal(network_status[1]), .LED(DEBUG_LED3), .period(half_second));
+//Led_flash Flash_LED3(.clock(CMCLK), .signal(network_status[1]), .LED(DEBUG_LED3), .period(half_second));
+//Led_flash Flash_LED3(.clock(rx_clock), .signal(HP_CC_seq_err), .LED(DEBUG_LED3), .period(fast_clock_half_second));
+
 // flash LED4 for ~0.2 seconds whenever traffic to the boards MAC address is received 
-Led_flash Flash_LED4(.clock(CMCLK), .signal(network_status[0]), .LED(DEBUG_LED4), .period(half_second));
+//Led_flash Flash_LED4(.clock(CMCLK), .signal(network_status[0]), .LED(DEBUG_LED4), .period(half_second));
+//Led_flash Flash_LED4(.clock(rx_clock), .signal(G_CC_seq_err), .LED(DEBUG_LED4), .period(fast_clock_half_second));
 
-// flash LED5 for ~0.2 seconds whenever udp_rx_enable
-// Led_flash Flash_LED5(.clock(CMCLK), .signal(network_status[3]), .LED(DEBUG_LED5), .period(half_second));
+assign DEBUG_LED3 = 1'b1;
+assign DEBUG_LED4 = 1'b1;
+assign DEBUG_LED5 = 1'b1;
+assign DEBUG_LED6 = 1'b1;
+assign DEBUG_LED7 = 1'b1;
+assign DEBUG_LED8 = 1'b1;
+assign DEBUG_LED9 = 1'b1;
+assign DEBUG_LED10 = 1'b1;
 
-// LED6 = on if ACK, slow flash if NAK, fast flash if time out and swap between fast and slow 
-// if using a static IP address
 // flash LED7 for ~0.2 seconds whenever udp_rx_active
-Led_flash Flash_LED7(.clock(CMCLK), .signal(network_status[4]), .LED(DEBUG_LED7), .period(half_second));
+//Led_flash Flash_LED7(.clock(CMCLK), .signal(network_status[4]), .LED(DEBUG_LED7), .period(half_second));		// udp_rx_active
+//Led_flash Flash_LED6(.clock(rx_clock), .signal(RX_CC_seq_err), .LED(DEBUG_LED6), .period(fast_clock_half_second));
 
-// flash LED8 for ~0.2 seconds whenever we detect a Metis discovery request
-Led_flash Flash_LED8(.clock(CMCLK), .signal(discovery_reply), .LED(DEBUG_LED8), .period(half_second));
+//Led_flash Flash_LED7(.clock(rx_clock), .signal(TX_CC_seq_err), .LED(DEBUG_LED7), .period(fast_clock_half_second));
 
-// flash LED9 for ~0.2 seconds whenever we respond to a Metis discovery request
-//Led_flash Flash_LED9(.clock(CMCLK), .signal(discovery_respond), .LED(DEBUG_LED9), .period(half_second));   // Rx_Audio_fifo_wrreq
+//Led_flash Flash_LED8(.clock(rx_clock), .signal(Audio_seq_err), .LED(DEBUG_LED8), .period(fast_clock_half_second));
+
+// flash LED8 for ~0.2 seconds when
+//Led_flash Flash_LED9(.clock(rx_clock), .signal(Audio_empty), .LED(DEBUG_LED9), .period(fast_clock_half_second));
 
 // flash LED9 for ~0.2 seconds when
-//Led_flash Flash_LED9(.clock(CMCLK), .signal(Audio_empty & run & get_audio_samples), .LED(DEBUG_LED9), .period(half_second)); 
-
-// flash LED10 for ~0.2 seconds when 
-Led_flash Flash_LED10(.clock(CMCLK), .signal(Audio_full & run), .LED(DEBUG_LED10), .period(half_second));  
-//Led_flash Flash_LED10(.clock(CMCLK), .signal(timer_reset), .LED(DEBUG_LED10), .period(half_second)); 
-
-//Led_flash Flash_LED10(.clock(CMCLK), .signal(Rx_fifo_full[0]|Rx_fifo_full[1]|Rx_fifo_full[2]|Rx_fifo_full[3]|Rx_fifo_full[4]|Rx_fifo_full[5]), .LED(DEBUG_LED10), .period(half_second));
-
-//assign DEBUG_LED10 = !C122_SyncRx[0][1];
-assign DEBUG_LED9  = !C122_SyncRx[0][2];
-
-
-
-
-
-
-//Flash Heart beat LED
-reg [26:0]HB_counter;
-always @(posedge PHY_CLK125) HB_counter <= HB_counter + 1'b1;
-assign Status_LED = HB_counter[25];  // Blink
-
+//Led_flash Flash_LED9(.clock(rx_clock), .signal(discovery_reply), .LED(DEBUG_LED9), .period(fast_clock_half_second)); // note fast clock now
+//Led_flash Flash_LED10(.clock(rx_clock), .signal(Audio_full), .LED(DEBUG_LED10), .period(fast_clock_half_second)); // note fast clock now
 
 
 //------------------------------------------------------------
@@ -2233,13 +2317,21 @@ parameter clock_speed = 12_288_000; // 12.288MHz clock
 
 // display state of PHY negotiations  - fast flash if no Ethernet connection, slow flash if 100T, on if 1000T
 // and swap between fast and slow flash if not full duplex
-Led_control #(clock_speed) Control_LED0(.clock(CMCLK), .on(network_status[6]), .fast_flash(~network_status[5] || ~network_status[6]),
-										.slow_flash(network_status[5]), .vary(~network_status[7]), .LED(DEBUG_LED5));  
+//Led_control #(clock_speed) Control_LED0(.clock(CMCLK), .on(network_status[6]), .fast_flash(~network_status[5] || ~network_status[6]),
+//										.slow_flash(network_status[5]), .vary(~network_status[7]), .LED(DEBUG_LED5));  
 										
 // display state of DHCP negotiations - on if success, slow flash if fail, fast flash if time out and swap between fast and slow 
 // if using a static IP address
-Led_control # (clock_speed) Control_LED1(.clock(CMCLK), .on(dhcp_success), .slow_flash(dhcp_failed & !dhcp_timeout),
-										.fast_flash(dhcp_timeout), .vary(static_ip_assigned), .LED(DEBUG_LED6));	
+//Led_control # (clock_speed) Control_LED1(.clock(CMCLK), .on(dhcp_success), .slow_flash(dhcp_failed & !dhcp_timeout),
+//										.fast_flash(dhcp_timeout), .vary(static_ip_assigned), .LED(DEBUG_LED6));	
+
+`endif
+
+//Flash Heart beat LED
+reg [26:0]HB_counter;
+always @(posedge PHY_CLK125) HB_counter <= HB_counter + 1'b1;
+assign Status_LED = HB_counter[25];  // Blink
+
 
 endmodule 
 

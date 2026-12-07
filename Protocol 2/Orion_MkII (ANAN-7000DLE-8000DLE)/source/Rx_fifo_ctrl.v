@@ -62,7 +62,7 @@ module Rx_fifo_ctrl(
 	output reg fifo_clear
 	);
 	
-parameter NR = 7;	
+parameter NR;
 	
 reg [3:0]state;
 	

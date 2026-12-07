@@ -44,7 +44,7 @@ module byte_to_32bits
 				input udp_rx_active,
 				input [7:0] udp_rx_data,
 				input full,
-			   output reg fifo_wrreq,
+				output reg fifo_wrreq,
 				output reg [31:0] data_out,
 				output reg sequence_error
 			);
@@ -55,6 +55,7 @@ localparam IDLE = 1'd0,
 			  PROCESS = 1'd1;
 			
 reg [31:0] temp_Audio_sequence_number = 0;
+reg [31:0] Audio_sequence_number = 0;
 reg [10:0] byte_number = 0;
 reg [10:0] byte_counter = 0;
 reg main = 0;
@@ -92,6 +93,8 @@ case (main)
 				fifo_wrreq <= 0;							// have sequence number so now save the I&Q data
 				data_out[31:24] <= udp_rx_data;
 				byte_number <= 4;
+				sequence_error <= (temp_Audio_sequence_number != (Audio_sequence_number + 32'd1)) ? 1'b1 : 1'b0;
+				Audio_sequence_number <= temp_Audio_sequence_number;
 		  end	
 	  4: begin 
 				data_out[23:16] <= udp_rx_data;
@@ -107,7 +110,7 @@ case (main)
 					byte_counter <= 0;
 					byte_number <= 0;
 					if (!udp_rx_active)  		// only return to IDLE state when udp_rx_active has dropped
-							main <= IDLE;
+						main <= IDLE;
 				end
 				else begin
 					if(!full) fifo_wrreq <= 1'b1;			// only write to the fifo if not full.
@@ -121,9 +124,6 @@ case (main)
 	end 
 	
 endcase  // main  
-  
- // if (byte_number == 11'd4) Audio_sequence_number <= temp_Audio_sequence_number;
- sequence_error <= 0;
   
 end 
 

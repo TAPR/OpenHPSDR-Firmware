@@ -119,19 +119,21 @@ module Rx_specific_CC
 				output  reg  [7:0] SyncRx[0:NR-1],
 				output  reg  [7:0] Mux,
 				output  reg  Rx_data_ready,
+				output  reg  RX_CC_seq_err,
 				output    HW_reset
 			);
 			
 parameter port = 16'd1025;	
-parameter NR = 8;		
+parameter NR;
 			
 localparam 
 				IDLE = 1'd0,
 				PROCESS = 1'd1;
 			
 reg [31:0] CC_sequence_number;
+reg [31:0] last_CC_sequence_number;
 reg [10:0] byte_number;
-reg [$clog2(NR):0] j;
+integer j;
 reg [9:0] k;
 reg [10:0]l;
 
@@ -145,6 +147,7 @@ begin
       IDLE:	
 				begin
 				Rx_data_ready <= 1'b0;
+				RX_CC_seq_err <= 1'b0;
 			//	HW_reset <= 1'b1;
 				byte_number <= 11'd1;    // since byte 0 is received here 
 				CC_sequence_number <= {CC_sequence_number[31-8:0], udp_rx_data};  //save MSB of sequence number
@@ -191,7 +194,11 @@ begin
 							 end
 
 									  
-			   default: if (byte_number > 11'd1443) state <= IDLE;  
+			   default: if (byte_number > 11'd1443) begin
+					state <= IDLE; 
+					if (CC_sequence_number != (last_CC_sequence_number + 32'd1)) RX_CC_seq_err <= 1'b1;
+					last_CC_sequence_number <= CC_sequence_number;
+				end
 			   endcase  
 		  
 				byte_number <= byte_number + 11'd1;

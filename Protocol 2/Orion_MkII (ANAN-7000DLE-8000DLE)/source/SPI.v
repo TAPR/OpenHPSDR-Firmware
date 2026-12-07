@@ -108,7 +108,7 @@ module SPI(
 				output reg Tx_load_strobe
 			);
 
-reg [3:0] spi_state;
+reg [2:0] spi_state;
 reg [5:0] data_count;
 reg [47:0] previous_Alex_data;
 reg loop_count; 		// used to send data word twice each time the data word changes
@@ -119,55 +119,56 @@ case (spi_state)
 0:	begin
 		if (reset | ( enable & (Alex_data != previous_Alex_data))) begin
 			data_count <= 6'd47;				// set starting bit count to 47
-			spi_state <= 1'b1;
+			spi_state <= 3'd1;
 		end
-		else spi_state <= 0;					// wait for Alex data to change
+		else spi_state <= 3'd0;					// wait for Alex data to change
 	end		
 1:	begin
 		if (reset) begin
 			SPI_data <= 1'b0;
-			spi_state <= 4'd0;
+			spi_state <= 3'd0;
 		end
 		else begin
 			SPI_data <= Alex_data[data_count];	// set up data to send
-			spi_state <= 4'd2;
+			spi_state <= 3'd2;
 		end
 	end
 2:	begin
 		SPI_clock <= 1'b1;					// set clock high
-		spi_state <= 4'd3;
+		spi_state <= 3'd3;
 	end
 3:	begin
 		SPI_clock <= 1'b0;					// set clock low
-		spi_state <= 4'd4;
+		spi_state <= 3'd4;
 	end
 4:	begin
 		if (data_count == 6'd32) begin
 			Tx_load_strobe <= 1'b1;			// strobe the 16 bits Tx data out in parallel
-			spi_state <= 4'd5;
+			spi_state <= 3'd5;
 		end
-		else if (data_count == 0) begin
+		else if (data_count == 6'd0) begin
 			Rx_load_strobe <= 1'b1;			// strobe the 32 bits of Rx1 and Rx0 data out in parallel
-			spi_state <= 4'd6;
+			spi_state <= 3'd6;
 		end
 		else begin
-			spi_state  <= 4'd1;  			// go round again
+			spi_state  <= 3'd1;  			// go round again
 		end
 		data_count <= data_count - 6'b1; // decrement Alex_data index pointer
 	end
 5:	begin
 		Tx_load_strobe <= 1'b0;				// reset Tx_load_strobe
-		spi_state <= 4'd1;					// now send 32 bits of Rx data (16 bits Rx1 followed by 16 bits Rx0) data out on the SPI bus
+		spi_state <= 3'd1;					// now send 32 bits of Rx data (16 bits Rx1 followed by 16 bits Rx0) data out on the SPI bus
 	end
 6:	begin
 	Rx_load_strobe <= 1'b0;				// reset Rx strobe
 	loop_count <= loop_count + 1'b1; // loop_count increments each time the SPI data word is sent after a word change is detected
 	if (loop_count == 1'b1) begin			
-				spi_state <= 1;			// send data word twice
+			data_count <= 6'd47;				// set starting bit count to 47
+			spi_state <= 3'd1;			// send data word twice
 		end
 		else begin
 			previous_Alex_data <= Alex_data; // save current data
-			spi_state <= 0;						// reset for next run
+			spi_state <= 3'd0;						// reset for next run
 		end
 	end
 endcase

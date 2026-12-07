@@ -29,12 +29,13 @@
 
 
 
-module ASMI_interface (clock, busy, erase, erase_ACK, IF_Rx_used, rdreq, IF_PHY_data,
+module ASMI_interface (clock, busy, erase, erase_ACK, IF_Rx_used, rdreq, IF_PHY_data, EPCS_flash,
 					   erase_done, erase_done_ACK, send_more, send_more_ACK, num_blocks, NCONFIG); 
 
 input 	wire 	clock;
 input 	wire 	erase;
-input 	wire 	[9:0]IF_Rx_used;
+input 	wire 	EPCS_flash;
+input 	wire 	[10:0]IF_Rx_used;
 input  	wire  	erase_done_ACK;
 input  	wire	send_more_ACK;
 input   wire	[7:0]IF_PHY_data;
@@ -100,7 +101,7 @@ case (state)
 		sector_erase <= 0;
 		if (busy) state <= 2;
 		else if (address != 24'h600000) begin 
-				address <= address + 24'h040000;
+				address <= address + ((EPCS_flash) ? 24'h040000 : 24'h010000);
 				state <= 1;
 		end 
 		else 
