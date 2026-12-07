@@ -20,12 +20,12 @@ set_time_format -unit ns -decimal_places 3
 # Create Clock (base clocks, external to the FPGA)
 #**************************************************************
 
-create_clock -name _122MHz 				-period 8.138 	[get_ports {_122MHz}]
-create_clock -name LTC2208_122MHz 		-period 8.138 	[get_ports {LTC2208_122MHz}]
+create_clock -name _122MHz 		-period 8.138 	[get_ports {_122MHz}]
+create_clock -name LTC2208_122MHz 	-period 8.138 	[get_ports {LTC2208_122MHz}]
 create_clock -name LTC2208_122MHz_2 	-period 8.138 	[get_ports {LTC2208_122MHz_2}]
-create_clock -name OSC_10MHZ 				-period 100.000 [get_ports {OSC_10MHZ}]
-create_clock -name PHY_CLK125				-period 8.000 	[get_ports {PHY_CLK125}]
-create_clock -name PHY_RX_CLOCK 			-period 8.000   [get_ports {PHY_RX_CLOCK}]
+create_clock -name OSC_10MHZ 		-period 100.000 [get_ports {OSC_10MHZ}]
+create_clock -name PHY_CLK125		-period 8.000 	[get_ports {PHY_CLK125}]
+create_clock -name PHY_RX_CLOCK 	-period 8.000  -waveform {2 6} [get_ports {PHY_RX_CLOCK}]
 
 #virtual base clocks on required inputs
 create_clock -name virt_PHY_RX_CLOCK 	-period 8.000
@@ -117,8 +117,8 @@ set_input_delay  10  -clock data_clk2 {ADCMISO}
 set_output_delay  10 -clock $clock_12_5MHz {ASMI_interface:ASMI_int_inst|ASMI:ASMI_inst|ASMI_altasmi_parallel_cv82:ASMI_altasmi_parallel_cv82_component|sd2~ALTERA_DCLK ASMI_interface:ASMI_int_inst|ASMI:ASMI_inst|ASMI_altasmi_parallel_cv82:ASMI_altasmi_parallel_cv82_component|sd2~ALTERA_SCE ASMI_interface:ASMI_int_inst|ASMI:ASMI_inst|ASMI_altasmi_parallel_cv82:ASMI_altasmi_parallel_cv82_component|sd2~ALTERA_SDO }
 
 #122.88MHz clock for Tx DAC 
-#set_output_delay 1.0 -clock _122MHz {DACD[*]}
-set_output_delay 0.8 -clock $DACD_clock {DACD[*]}
+#set_output_delay 0.8 -clock _122MHz {DACD[*]}
+set_output_delay 1.0 -clock $DACD_clock {DACD[*]}
 
 # Altera suggestion
 
@@ -129,10 +129,6 @@ set_output_delay  -min -0.8 -clock PHY_TX_CLOCK [get_ports {PHY_TX[*] PHY_TX_EN}
 set_output_delay  -max 1.0  -clock PHY_TX_CLOCK [get_ports {PHY_TX[*] PHY_TX_EN}]  -clock_fall -add_delay
 
 set_output_delay  -min -0.8 -clock PHY_TX_CLOCK [get_ports {PHY_TX[*] PHY_TX_EN}]  -clock_fall -add_delay 
-
-
-
-
 
 #set rising edge constraints for PHY output data was 3.0 and -2.0
 #set_output_delay -clock [get_clocks PHY_TX_CLOCK] -max 0.8 [get_ports {PHY_TX* PHY_TX_EN}]
@@ -202,18 +198,17 @@ set_clock_groups -asynchronous  -group { \
 # Set Maximum Delay
 #************************************************************** 
 
-set_max_delay -from _122MHz -to _122MHz 12
+set_max_delay -from _122MHz -to _122MHz 11
+set_max_delay -from _122MHz -to PLL_IF_inst|altpll_component|auto_generated|pll1|clk[3] 9
 
-set_max_delay -from _122MHz -to PLL_IF_inst|altpll_component|auto_generated|pll1|clk[3] 6
+set_max_delay -from LTC2208_122MHz -to LTC2208_122MHz 18
 
 set_max_delay -from network_inst|rgmii_send_inst|tx_pll_inst|altpll_component|auto_generated|pll1|clk[0] -to network_inst|rgmii_send_inst|tx_pll_inst|altpll_component|auto_generated|pll1|clk[0] 22
 set_max_delay -from network_inst|rgmii_send_inst|tx_pll_inst|altpll_component|auto_generated|pll1|clk[0] -to tx_clock 22
 
-set_max_delay -from LTC2208_122MHz -to LTC2208_122MHz 18
+set_max_delay -from PHY_RX_CLOCK -to PHY_RX_CLOCK 10
 
-set_max_delay -from PHY_RX_CLOCK -to PHY_RX_CLOCK 12
-
-set_max_delay -from PLL_IF_inst|altpll_component|auto_generated|pll1|clk[3] -to PLL_IF_inst|altpll_component|auto_generated|pll1|clk[3] 16
+set_max_delay -from PLL_IF_inst|altpll_component|auto_generated|pll1|clk[3] -to PLL_IF_inst|altpll_component|auto_generated|pll1|clk[3] 10
 
 set_max_delay -from tx_clock -to tx_clock 22
 
@@ -225,12 +220,6 @@ set_max_delay -from tx_clock -to network_inst|rgmii_send_inst|tx_pll_inst|altpll
 #**************************************************************
 
 set_min_delay -from virt_PHY_RX_CLOCK -to PHY_RX_CLOCK -4
-
-set_min_delay -from PHY_RX_CLOCK -to PHY_RX_CLOCK -6
-
-set_min_delay -from tx_clock -to network_inst|rgmii_send_inst|tx_pll_inst|altpll_component|auto_generated|pll1|clk[0] -1
-
-set_min_delay -from network_inst|rgmii_send_inst|tx_pll_inst|altpll_component|auto_generated|pll1|clk[0] -to tx_clock -1
 
 set_min_delay -from PLL_IF_inst|altpll_component|auto_generated|pll1|clk[2] -to PLL_IF_inst|altpll_component|auto_generated|pll1|clk[1] -1
 
