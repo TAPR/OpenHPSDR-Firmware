@@ -78,9 +78,10 @@
 
 */
 
-module SPI(enable, Alex_data, SPI_data, SPI_clock, Rx_load_strobe, Tx_load_strobe, spi_clock);
+module SPI(reset, enable, Alex_data, SPI_data, SPI_clock, Rx_load_strobe, Tx_load_strobe, spi_clock);
 
 input wire[31:0]Alex_data;
+input wire reset;
 input wire enable;
 output reg SPI_data;
 output reg SPI_clock;
@@ -91,13 +92,14 @@ input wire spi_clock;
 reg [3:0]spi_state;
 reg [4:0]data_count;
 reg [31:0]previous_Alex_data;	// used to detect change in data 
-
+reg loop_count; 					// used to send data word twice each time data word has changed
 
 always @ (posedge spi_clock)
 begin
 case (spi_state)
 0:	begin
-		if (enable && Alex_data != previous_Alex_data) begin
+		if (reset | ( enable & (Alex_data != previous_Alex_data))) begin
+			previous_Alex_data <= reset ? 32'd0 : Alex_data; // save current data right away, it could change
 			data_count <= 31;			// set starting bit count to 31
 			spi_state <= 1;
 		end
@@ -133,8 +135,14 @@ case (spi_state)
 	end
 6:	begin
 	Rx_load_strobe <= 1'b0;				// reset Rx strobe
-	previous_Alex_data <= Alex_data; 	// save current data 
-	spi_state <= 0;						// reset for next run
+	loop_count <= loop_count + 1'b1; // loop_count increments each time the SPI data word is sent after a word change is detected
+	if (loop_count == 1'b1) begin			
+			data_count <= 5'd31;		// set starting bit count to 31
+			spi_state <= 3'd1;			// send data word twice
+		end
+		else begin
+			spi_state <= 3'd0;			// reset for next run
+		end
 	end
 	
 endcase

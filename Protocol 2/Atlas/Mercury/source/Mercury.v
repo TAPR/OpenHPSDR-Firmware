@@ -40,7 +40,7 @@ module Mercury(OSC_10MHZ, ext_10MHZ,AUX_CLK, C122_clk,INA,CC,ATTRLY,A6,A12,C19,C
 			   TLV320_BCLK,TLV320_LRCIN,TLV320_LRCOUT,TLV320_MCLK,CMODE,MOSI,SCLK,nCS,SPI_data,SPI_clock,
 			   Tx_load_strobe,Rx_load_strobe,FPGA_PLL,LVDS_TXE,LVDS_RXE_N,OVERFLOW,DITHER,SHDN,PGA,RAND,INIT_DONE,
 			   TEST0,TEST1,TEST2,TEST3,DEBUG_LED0,DEBUG_LED1,DEBUG_LED2,DEBUG_LED3,DEBUG_LED4,DEBUG_LED5,
-			   DEBUG_LED6,DEBUG_LED7, Merc_ID,Merc_ID_drv, MULTIPLE_MERC, SDA, SCL); 
+			   DEBUG_LED6,DEBUG_LED7, Attn_Ctrl, Merc_ID,Merc_ID_drv, MULTIPLE_MERC, SDA, SCL); 
 
 input  wire        OSC_10MHZ;      // 10MHz TCXO input 
 inout  tri         ext_10MHZ;      // 10MHz reference to/from Atlas pin C16
@@ -94,19 +94,22 @@ output wire        DEBUG_LED6;     // Debug LED
 output wire        DEBUG_LED7;     // Debug LED
 input  wire  [2:0] Merc_ID;        // GPIO 9,7,5
 output wire  [3:0] Merc_ID_drv;    // GPIO 8,6,4,2
+output wire  [4:0] Attn_Ctrl;      // GPIO 17 - 13
 input  wire        MULTIPLE_MERC;  // GPIO 3...Merc board hardware jumper input to specify multiple-Mercury-board mode
 inout  wire        SDA;				  // i2c SDA bus line, Atlas A21, FPGA pin 65
 input  wire        SCL;				  // i2c SCL bus line, Atlas A20, FPGA pin 69
 
 parameter C122_TPD = 2.1;
 
-localparam SERIAL = 8'd40; // software version serial number
+localparam SERIAL = 8'd41; // software version serial number
 
 reg  [15:0] temp_ADC;
 reg         data_ready;     // set at end of decimation
 reg         Rx_preamp;      // 1 = preamp ON (no on-board attenuator), 0 = preamp OFF (20 dB attenuator inserted) 
+reg  [4:0] attn0;
 
 assign Merc_ID_drv = 4'b1111;          // drive these pins high
+assign Attn_Ctrl = ~attn0;
 
 assign SHDN       = 1'b0;	// 0 = normal operation
 assign INIT_DONE  = 1'b0;	// turn INIT_DONE LED on
@@ -120,6 +123,7 @@ assign PGA        = 1'b0; 	// 1 = gain of 1.5(3dB), 0 = gain of 1
 //////////////////////////////////////////////////////////////
 
 reg C122_rst;
+reg SPI_Alex_rst;
 reg [10:0] C122_rst_cnt;
 
 always @(posedge C122_clk)
@@ -129,6 +133,8 @@ begin
 
   C122_rst <= #C122_TPD C122_rst_cnt[10] ? 1'b0 : 1'b1;
 end
+
+pulsegen reset_Alex  (.sig(C122_rst), .rst(0), .clk(BCLK), .pulse(SPI_Alex_rst));
 
 //////////////////////////////////////////////////////////////
 // A Digital Output Randomizer is fitted to the LT2208. This complements bits 15 to 1 if 
@@ -565,7 +571,7 @@ sp_xmit_ctrl
 	1xx  = 122.88MHz source from Mercury 
 	
 */
-wire   [96:0] C122_rcv_data;
+wire   [101:0] C122_rcv_data;
 reg    [31:0] C122_Alex_data;
 wire          C122_rcv_rdy;
 reg           C122_PTT_out;
@@ -602,7 +608,7 @@ generate
   end
 endgenerate
 
-reg [3:0] RxN_preamps;    // status of Mercury preamps (0000=all preamps OFF, 0001=Merc1 preamp ON, 0010=Merc2 preamp ON, etc)
+reg [1:0] RxN_preamps;    // status of Mercury preamps (00=all preamps OFF, 01=Merc1 preamp ON, 10=Merc2 preamp ON)
 reg C122_Alex_enable;
 reg merc1_2_pres;
 reg sync0;
@@ -623,6 +629,7 @@ begin
     merc1_2_pres      <= 1'b0;
     sync0             <= 1'b0;
     OC                <= 7'd0;
+    attn0             <= 5'b11111;
   end
   else if (C122_rcv_rdy)
   begin
@@ -635,6 +642,7 @@ begin
     OC               <= C122_rcv_data[53:47];
     merc1_2_pres     <= C122_rcv_data[95];
     sync0            <= C122_rcv_data[96]; // sync DDC1 -> DDC0 for PS
+    attn0            <= C122_rcv_data[101:97]; // Attenuator control bits, active low
 	 
     if (C122_rcv_data[91:89] == 3'b0)   //all boards update with Merc1
     begin
@@ -651,21 +659,24 @@ begin
 end
 
 /*
-        <[96]sync0><[95]merc1_2_pres><[94:93]sampling_rate><[92]PTT><[91:89]address><[88:57]frequency><[56:54]clock_source>
+        <[101:97]Attn_Ctrl><[96]sync0><[95]merc1_2_pres><[94:93]sampling_rate><[92]PTT><[91:89]address><[88:57]frequency><[56:54]clock_source>
         <[53:47]OC><[46:15]Alex_data><[14]DITHER><[13]RAND><[12:5]Drive_Level><[4]Alex_enable><[3:2]RxN_preamps><[1:0]adc2>
 
 */
 
-NWire_rcv  #(.OSL(97), .OSW(1), .ICLK_FREQ(122880000), .XCLK_FREQ(122880000), .SLOWEST_FREQ(10000)) 
+NWire_rcv  #(.OSL(102), .OSW(1), .ICLK_FREQ(122880000), .XCLK_FREQ(122880000), .SLOWEST_FREQ(10000)) 
       CCrcv (.irst(C122_rst), .iclk(C122_clk), .xrst(C122_rst), .xclk(C122_clk),
              .xrcv_data(C122_rcv_data), .xrcv_rdy(C122_rcv_rdy), .xrcv_ack(C122_rcv_rdy), .din(CC));
 
-//reg  [31:0] SPI_Alex_data;
+reg  [31:0] SPI_Alex_data;
 
-//cdc_mcp #(32) cdc_sync_Alex
-//   (.a_rst(C122_rst), .a_clk(C122_clk), .a_data(C122_Alex_data), .a_data_rdy(C122_rcv_rdy), .b_rst(C122_rst), .b_clk(SPI_clk), .b_data(SPI_Alex_data));
+cdc_mcp #(32) cdc_sync_Alex_data
+   (.a_rst(C122_rst), .a_clk(C122_clk), .a_data(C122_Alex_data), .a_data_rdy(C122_rcv_rdy), .b_rst(C122_rst), .b_clk(SPI_clk), .b_data(SPI_Alex_data));
 
-SPI Alex_SPI_Tx (.enable(C122_Alex_enable), .Alex_data(C122_Alex_data), .SPI_data(SPI_data),
+cdc_sync #(1) cdc_sync_Alex_enable
+   (.siga(C122_Alex_enable), .rstb(0), .clkb(SPI_clk), .sigb(SPI_Alex_enable));
+
+SPI Alex_SPI_Tx (.reset(SPI_Alex_rst), .enable(SPI_Alex_enable), .Alex_data(SPI_Alex_data), .SPI_data(SPI_data),
                  .SPI_clock(SPI_clock), .Tx_load_strobe(Tx_load_strobe),
                  .Rx_load_strobe(Rx_load_strobe), .spi_clock(SPI_clk));					
 													
@@ -742,6 +753,14 @@ assign FPGA_PLL = ref_clock ^ osc_80khz;
 
 // LEDs for testing 0 = off, 1 = on
 assign DEBUG_LED0 = OVERFLOW; 		// LED 0 on when ADC Overflow
+// DEBUG_LED1 = D10
+// DEBUG_LED2 = D9
+// DEBUG_LED3 = D8
+// DEBUG_LED4 = D7
+// DEBUG_LED5 = D6
+// DEBUG_LED6 = D5
+// DEBUG_LED7 = D4
+// DEBUG_LED8 = D3
 
 `ifdef DONT
 // Test pins
@@ -749,17 +768,24 @@ assign TEST0 = osc_80khz; // 80kHz from 122.88MHz
 assign TEST1 = ref_clock; // 80kHz from 10MHz
 assign TEST2 = FPGA_PLL;  // phase detector output
 assign TEST3 = 1'b0; 
-`endif
 
-assign DEBUG_LED3 = OC[0];
-assign DEBUG_LED4 = OC[1];
+assign DEBUG_LED3 = merc1_2_pres;
+assign DEBUG_LED4 = adc2;
+assign DEBUG_LED5 = (Merc_ID == 3'b000);
+assign DEBUG_LED6 = (Merc_ID == 3'b001);
+`endif
+assign DEBUG_LED3 = Attn_Ctrl[0];
+assign DEBUG_LED4 = Attn_Ctrl[1];
+assign DEBUG_LED5 = Attn_Ctrl[2];
+assign DEBUG_LED6 = Attn_Ctrl[3];
+assign DEBUG_LED7 = Attn_Ctrl[4];
 
 //------------------------------------------------------------------------------
 //                          blink!
 //------------------------------------------------------------------------------
 reg [26:0]counter;
 always @(posedge C122_clk) counter = counter + 1'b1;
-assign {DEBUG_LED2,DEBUG_LED1} = counter[24:23];  // even faster flash for this version!
+assign {DEBUG_LED1,DEBUG_LED2} = counter[24:23];  // even faster flash for this version!
 
 endmodule 
 

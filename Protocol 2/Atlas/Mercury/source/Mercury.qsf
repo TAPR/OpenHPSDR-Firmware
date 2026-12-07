@@ -142,6 +142,11 @@ set_global_assignment -name FMAX_REQUIREMENT "122.88 MHz" -section_id C122_clk
 set_location_assignment PIN_56 -to C24
 set_location_assignment PIN_57 -to C23
 set_location_assignment PIN_89 -to AUX_CLK
+set_location_assignment PIN_182 -to Attn_Ctrl[4]
+set_location_assignment PIN_181 -to Attn_Ctrl[3]
+set_location_assignment PIN_177 -to Attn_Ctrl[2]
+set_location_assignment PIN_176 -to Attn_Ctrl[1]
+set_location_assignment PIN_173 -to Attn_Ctrl[0]
 set_location_assignment PIN_167 -to Merc_ID[2]
 set_location_assignment PIN_162 -to Merc_ID[1]
 set_location_assignment PIN_160 -to Merc_ID[0]
@@ -168,7 +173,7 @@ set_location_assignment PIN_87 -to MDOUT_Q[3]
 set_location_assignment PIN_83 -to MDOUT_Q[2]
 set_location_assignment PIN_119 -to MDOUT_Q[1]
 set_location_assignment PIN_117 -to MDOUT_Q[0]
-set_global_assignment -name SEED 4
+set_global_assignment -name SEED 2
 set_global_assignment -name VECTOR_INPUT_SOURCE Mercury.vwf
 set_global_assignment -name VERILOG_FILE Polyphase_FIR/firromH.v
 set_global_assignment -name VERILOG_FILE Polyphase_FIR/firram36.v
@@ -222,6 +227,8 @@ set_global_assignment -name VERILOG_FILE TestModeChecker.v
 set_global_assignment -name QIP_FILE C122_PLL.qip
 set_global_assignment -name QIP_FILE C10_PLL.qip
 set_global_assignment -name SEARCH_PATH Polyphase_FIR/ -tag from_archive
+
+
 
 
 

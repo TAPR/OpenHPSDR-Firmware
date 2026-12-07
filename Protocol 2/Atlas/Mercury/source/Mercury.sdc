@@ -39,12 +39,13 @@ set_time_format -unit ns -decimal_places 3
 #**************************************************************
 create_clock -name {C122_clk} -period 8.138 -waveform { 0.000 4.069 } [get_ports {C122_clk}]
 create_clock -name {AUX_CLK} -period 100.000 -waveform { 0.000 50.000 } [get_ports {AUX_CLK}]
-create_clock -name {OSC_10MHZ} -period 100 -waveform { 0.000 50 } [get_ports {OSC_10MHZ}]
+create_clock -name {OSC_10MHZ} -period 100.000 -waveform { 0.000 50.000 } [get_ports {OSC_10MHZ}]
 create_clock -name {i2c_interface:i2c_interface|deglitch:deglitch_scl|out} -period 5000 [get_registers {i2c_interface:i2c_interface|deglitch:deglitch_scl|out}]
 create_clock -name {i2c_interface:i2c_interface|deglitch:deglitch_sda|out} -period 5000 [get_registers {i2c_interface:i2c_interface|deglitch:deglitch_sda|out}]
 create_clock -name {spc[1]} -period 1302 [get_registers {spc[1]}]
 create_clock -name {C22} -period 5208.33 [get_ports {C22}]
 
+create_clock -name {virt_122MHz} -period 8.138 -waveform { 0.000 4.069 }
 
 derive_pll_clocks
 
@@ -73,6 +74,8 @@ create_generated_clock -name {clk_lrclk_gen:lrgen|BCLK} -source [get_ports {C122
 #**************************************************************
 # Set Input Delay
 #**************************************************************
+# data from LTC2208 +/- 2nS setup and hold 
+set_input_delay -add_delay  -clock [get_clocks {virt_122MHz}]  2.000 [get_ports {INA[*]}]
 
 
 #**************************************************************
@@ -89,12 +92,14 @@ set_clock_groups -asynchronous 	-group  {spc[1]} \
 				-group  {clk_div:TLVCLK|clk_out} \
 					{i2c_interface:i2c_interface|deglitch:deglitch_scl|out} \
 					{i2c_interface:i2c_interface|deglitch:deglitch_sda|out} \
+				-group  {OSC_10MHZ} \
 				-group  {C22}
 
 #**************************************************************
 # Set False Path
 #**************************************************************
-
+set_false_path -to [get_ports {OSC_10MHZ}]
+set_false_path -to [get_keepers {Merc_ID* SCL SDA CC C19 C21 C24 OVERFLOW}]
 
 
 #**************************************************************
