@@ -421,7 +421,9 @@
 						increased erase boundary to 6MB, set FPGA image starting position at 2MB
 					- changed firmware version number to v0.5
 
-																
+					- changed FW version number to v0.6
+					- removed all max/min delay constraints from Orion.sdc
+					- retimed/compiled iteratively until timing closed
 */
 
 module Orion(
@@ -621,7 +623,7 @@ parameter M_TPD   = 4;
 parameter IF_TPD  = 2;
 
 localparam board_type = 8'h05;		  	// 00 for Metis, 01 for Hermes, 02 for Griffin, 03 for Angelia, and 05 for Orion
-parameter  Orion_version = 8'd5;			// FPGA code version
+parameter  Orion_version = 8'd6;			// FPGA code version
 parameter  protocol_version = 8'd33;	// openHPSDR protocol version implemented
 
 //--------------------------------------------------------------

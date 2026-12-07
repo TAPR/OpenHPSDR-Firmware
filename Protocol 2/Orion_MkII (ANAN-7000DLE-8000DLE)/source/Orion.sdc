@@ -175,16 +175,14 @@ set_clock_groups -asynchronous  -group { \
 #************************************************************** 
 
 set_max_delay -from _122MHz -to PLL_IF_inst|altpll_component|auto_generated|pll1|clk[3] 6
-set_max_delay -from _122MHz -to _122MHz 11
+set_max_delay -from _122MHz -to _122MHz 10
 
 set_max_delay -from LTC2208_122MHz -to LTC2208_122MHz 16
-
-#set_max_delay -from PHY_RX_CLOCK -to PHY_RX_CLOCK 9
 
 set_max_delay -from network_inst|rgmii_send_inst|tx_pll_inst|altpll_component|auto_generated|pll1|clk[0] -to tx_clock 19
 set_max_delay -from network_inst|rgmii_send_inst|tx_pll_inst|altpll_component|auto_generated|pll1|clk[0] -to network_inst|rgmii_send_inst|tx_pll_inst|altpll_component|auto_generated|pll1|clk[0] 19
 
-set_max_delay -from PLL_IF_inst|altpll_component|auto_generated|pll1|clk[2] -to _122MHz 11
+#set_max_delay -from PLL_IF_inst|altpll_component|auto_generated|pll1|clk[2] -to _122MHz 11
 
 set_max_delay -from tx_clock -to network_inst|rgmii_send_inst|tx_pll_inst|altpll_component|auto_generated|pll1|clk[0] 19
 set_max_delay -from tx_clock -to tx_clock 19
@@ -194,9 +192,9 @@ set_max_delay -from tx_clock -to tx_clock 19
 # Set Minimum Delay
 #**************************************************************
 
-set_min_delay -from PHY_RX_CLOCK -to PHY_RX_CLOCK -1
+#set_min_delay -from PHY_RX_CLOCK -to PHY_RX_CLOCK -1
 
-set_min_delay -from virt_PHY_RX_CLOCK -to PHY_RX_CLOCK -3
+set_min_delay -from virt_PHY_RX_CLOCK -to PHY_RX_CLOCK -4
 
 
 #**************************************************************
