@@ -33,10 +33,12 @@ derive_clock_uncertainty
 set CMCLK  PLL_IF_inst|altpll_component|auto_generated|pll1|clk[0]
 set CBCLK  PLL_IF_inst|altpll_component|auto_generated|pll1|clk[1]
 set CLRCLK PLL_IF_inst|altpll_component|auto_generated|pll1|clk[2]
+set _122_90 PLL_IF_inst|altpll_component|auto_generated|pll1|clk[3]
+
 
 set clock_12_5MHz network_inst|rgmii_send_inst|tx_pll_inst|altpll_component|auto_generated|pll1|clk[2]
 
-set clock_2_5MHz  network_inst|rgmii_send_inst|tx_pll_inst|altpll_component|auto_generated|pll1|clk[4]
+set clock_2_5MHz  network_inst|rgmii_send_inst|tx_pll_inst|altpll_component|auto_generated|pll1|clk[3]
 
 
 #**************************************************************
@@ -146,6 +148,7 @@ set_clock_groups -asynchronous  -group { \
 					PLL_IF_inst|altpll_component|auto_generated|pll1|clk[0] \
 					PLL_IF_inst|altpll_component|auto_generated|pll1|clk[1] \
 					PLL_IF_inst|altpll_component|auto_generated|pll1|clk[2] \
+					PLL_IF_inst|altpll_component|auto_generated|pll1|clk[3] \
 					data_clk \
 					data_clk2 \
 					CBCLK \
@@ -158,7 +161,7 @@ set_clock_groups -asynchronous  -group { \
 					network_inst|rgmii_send_inst|tx_pll_inst|altpll_component|auto_generated|pll1|clk[0] \
 					network_inst|rgmii_send_inst|tx_pll_inst|altpll_component|auto_generated|pll1|clk[1] \
 					network_inst|rgmii_send_inst|tx_pll_inst|altpll_component|auto_generated|pll1|clk[2] \
-					network_inst|rgmii_send_inst|tx_pll_inst|altpll_component|auto_generated|pll1|clk[4] \
+					network_inst|rgmii_send_inst|tx_pll_inst|altpll_component|auto_generated|pll1|clk[3] \
 					tx_output_clock \
 				       } \
 				-group {OSC_10MHZ PLL2_inst|altpll_component|auto_generated|pll1|clk[0]} \
@@ -171,15 +174,18 @@ set_clock_groups -asynchronous  -group { \
 
 set_max_delay -from network_inst|rgmii_send_inst|tx_pll_inst|altpll_component|auto_generated|pll1|clk[0] -to network_inst|rgmii_send_inst|tx_pll_inst|altpll_component|auto_generated|pll1|clk[0] 22
 
-set_max_delay -from network_inst|rgmii_send_inst|tx_pll_inst|altpll_component|auto_generated|pll1|clk[4] -to network_inst|rgmii_send_inst|tx_pll_inst|altpll_component|auto_generated|pll1|clk[0] 22 
+set_max_delay -from network_inst|rgmii_send_inst|tx_pll_inst|altpll_component|auto_generated|pll1|clk[3] -to network_inst|rgmii_send_inst|tx_pll_inst|altpll_component|auto_generated|pll1|clk[0] 22 
 
 set_max_delay -from LTC2208_122MHz -to LTC2208_122MHz 12
+set_max_delay -from LTC2208_122MHz -to PLL_IF_inst|altpll_component|auto_generated|pll1|clk[3] 6
+set_max_delay -from _122MHz -to PLL_IF_inst|altpll_component|auto_generated|pll1|clk[3] 6
+set_max_delay -from PLL_IF_inst|altpll_component|auto_generated|pll1|clk[3] -to _122MHz 9
 
 set_max_delay -from PHY_RX_CLOCK -to PHY_RX_CLOCK 8
 
 set_max_delay -from _122MHz -to _122MHz 13
 
-set_max_delay -from userADC_clk -to network_inst|rgmii_send_inst|tx_pll_inst|altpll_component|auto_generated|pll1|clk[0] 8
+set_max_delay -from userADC_clk -to network_inst|rgmii_send_inst|tx_pll_inst|altpll_component|auto_generated|pll1|clk[0] 9
 
 set_max_delay -from network_inst|rgmii_send_inst|tx_pll_inst|altpll_component|auto_generated|pll1|clk[0] -to userADC_clk 1
 
@@ -197,7 +203,7 @@ set_min_delay -from network_inst|rgmii_send_inst|tx_pll_inst|altpll_component|au
 #**************************************************************
 
 set_false_path -from {network:network_inst|mac_recv:mac_recv_inst|is_arp} -to {High_Priority_CC:High_Priority_CC_inst|Rx_frequency*}
-
+set_false_path -from [get_ports {PHY_RESET_N}]
 set_false_path -from [get_clocks {network_inst|rgmii_send_inst|tx_pll_inst|altpll_component|auto_generated|pll1|clk[0]}] -to [get_clocks {tx_output_clock}]
 
 # Set false path to generated clocks that feed output pins

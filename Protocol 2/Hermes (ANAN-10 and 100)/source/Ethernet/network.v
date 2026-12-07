@@ -69,8 +69,6 @@ module network (
   input  PHY_DV,                
   input  PHY_RX_CLOCK,         
   input  PHY_CLK125,           
-  input  PHY_INT_N,            
-  output PHY_RESET_N,
   input rst_n,
   input macbit,
         
@@ -300,7 +298,7 @@ always @(negedge clock_2_5MHz)
     end
      
     endcase     
-  
+
 //-----------------------------------------------------------------------------
 // reads mac and static ip from eeprom, writes static ip to eeprom
 //-----------------------------------------------------------------------------
@@ -722,8 +720,6 @@ rgmii_send rgmii_send_inst (
   .PHY_TX_EN(PHY_TX_EN),              
   .PHY_TX_CLOCK(PHY_TX_CLOCK),    
   .PHY_CLK125(PHY_CLK125),   
-  .PHY_INT_N(PHY_INT_N),              
-  .PHY_RESET_N(PHY_RESET_N),
   .clock_2_5MHz(clock_2_5MHz),
   .clock_12_5MHz(clock_12_5MHz)
   );  

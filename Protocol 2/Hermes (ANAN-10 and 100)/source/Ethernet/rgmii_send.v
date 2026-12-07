@@ -34,9 +34,7 @@ module rgmii_send (
   output [3:0]PHY_TX,
   output PHY_TX_EN,              
   output PHY_TX_CLOCK,    
-  input  PHY_CLK125,   
-  input  PHY_INT_N,              
-  output PHY_RESET_N
+  input  PHY_CLK125
   );
   
 
@@ -52,7 +50,7 @@ tx_pll	tx_pll_inst (
 	.c0 (clock_125_mhz_0_deg),
 	.c1 (clock_125_mhz_90_deg),
 	.c2 (clock_12_5MHz),
-	.c4 (clock_2_5MHz)
+	.c3 (clock_2_5MHz)
 	);   
    
 
@@ -87,8 +85,6 @@ reg [2:0] state = ST_IDLE;
 
 wire sending = tx_enable | (state == ST_SEND);
 assign active = sending | (state == ST_GAP);
-assign PHY_RESET_N = 1'b1;
-
 
 always @(posedge clock)
   begin
