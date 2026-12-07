@@ -28,6 +28,7 @@
 
 //  Turn  LED on  whenever signal is high and then remain on
 //  for 'period' seconds when it goes low
+//  9 Feb 2018 - Inceased period and counter to 25 bits so can clock at 125MHz now 
 
 
 module Led_flash (clock, signal, LED, period);
@@ -35,9 +36,9 @@ module Led_flash (clock, signal, LED, period);
 input clock;
 input signal;
 output LED;
-input [23:0]period;
+input [24:0]period;
 
-reg [23:0]counter;
+reg [24:0]counter;
 reg LED;
 
 always @ (posedge clock)

@@ -20,17 +20,17 @@ set_time_format -unit ns -decimal_places 3
 # Create Clock (base clocks, external to the FPGA)
 #**************************************************************
 
-create_clock -name _122MHz 				-period 8.138 	[get_ports {_122MHz}]
-create_clock -name LTC2208_122MHz 		-period 8.138 	[get_ports {LTC2208_122MHz}]
+create_clock -name _122MHz 		-period 8.138 	[get_ports {_122MHz}]
+create_clock -name LTC2208_122MHz 	-period 8.138 	[get_ports {LTC2208_122MHz}]
 create_clock -name LTC2208_122MHz_2 	-period 8.138 	[get_ports {LTC2208_122MHz_2}]
-create_clock -name OSC_10MHZ 				-period 100.000 [get_ports {OSC_10MHZ}]
-create_clock -name PHY_CLK125				-period 8.000 	[get_ports {PHY_CLK125}]
-create_clock -name PHY_RX_CLOCK 			-period 8.000  -waveform {2 6} [get_ports {PHY_RX_CLOCK}]
+create_clock -name OSC_10MHZ 		-period 100.000 [get_ports {OSC_10MHZ}]
+create_clock -name PHY_CLK125		-period 8.000 	[get_ports {PHY_CLK125}]
+create_clock -name PHY_RX_CLOCK 	-period 8.000  -waveform {2 6} [get_ports {PHY_RX_CLOCK}]
 
 #virtual base clocks on required inputs
 create_clock -name virt_PHY_RX_CLOCK 	-period 8.000
-create_clock -name virt_122MHz 			-period 8.138
-create_clock -name virt_CBCLK				-period 325.52
+create_clock -name virt_122MHz 		-period 8.138
+create_clock -name virt_CBCLK		-period 325.52
 
 
 derive_pll_clocks
@@ -41,12 +41,11 @@ derive_clock_uncertainty
 set CMCLK  PLL_IF_inst|altpll_component|auto_generated|pll1|clk[0]
 set CBCLK  PLL_IF_inst|altpll_component|auto_generated|pll1|clk[1]
 set CLRCLK PLL_IF_inst|altpll_component|auto_generated|pll1|clk[2]
+set DACD_clock PLL_IF_inst|altpll_component|auto_generated|pll1|clk[3]
 
 set clock_12_5MHz network_inst|rgmii_send_inst|tx_pll_inst|altpll_component|auto_generated|pll1|clk[2]
 
-set clock_2_5MHz  network_inst|rgmii_send_inst|tx_pll_inst|altpll_component|auto_generated|pll1|clk[4]
-
-set phy_data_clock network_inst|rgmii_send_inst|tx_pll_inst|altpll_component|auto_generated|pll1|clk[0]
+set clock_2_5MHz  network_inst|rgmii_send_inst|tx_pll_inst|altpll_component|auto_generated|pll1|clk[3]
 
 
 #**************************************************************
@@ -55,17 +54,23 @@ set phy_data_clock network_inst|rgmii_send_inst|tx_pll_inst|altpll_component|aut
 # NOTE: Whilst derive_pll_clocks constrains PLL clocks if these are connected to an FPGA output pin then a generated
 # clock needs to be attached to the pin and a false path set to it
 
-#create_generated_clock -name PHY_TX_CLOCK -source [get_pins {network_inst|rgmii_send_inst|tx_pll_inst|altpll_component|auto_generated|pll1|clk[1]}]  [get_ports {PHY_TX_CLOCK}]
-create_generated_clock -name PHY_TX_CLOCK -source [get_pins {network_inst|rgmii_send_inst|tx_pll_inst|altpll_component|auto_generated|pll1|clk[1]}]  [get_ports {PHY_TX_CLOCK}]
+#create genenerated clock for internal PHY Tx data clock.
+create_generated_clock -name tx_clock -source [get_pins {network_inst|rgmii_send_inst|tx_pll_inst|altpll_component|auto_generated|pll1|inclk[0]}]  [get_pins {network_inst|rgmii_send_inst|tx_pll_inst|altpll_component|auto_generated|pll1|clk[0]}] -add
 
+#create generated clock for PLL transmit clock output with 90 phase shift
+create_generated_clock -source [get_pins {network_inst|rgmii_send_inst|tx_pll_inst|altpll_component|auto_generated|pll1|inclk[0]}] [get_pins {network_inst|rgmii_send_inst|tx_pll_inst|altpll_component|auto_generated|pll1|clk[1]}] -phase 90
 
-
+#create generated clock for PHY Tx clock
+create_generated_clock -name PHY_TX_CLOCK -source [get_pins {network_inst|rgmii_send_inst|tx_pll_inst|altpll_component|auto_generated|pll1|clk[1]}] [get_ports PHY_TX_CLOCK]
 
 # data_clock = CMCLK/2 used by Attenuator and TLV320 SPI
 create_generated_clock -name data_clk -source $CMCLK -divide 2
 
 # data_clk2 = CBCLK/4 
 create_generated_clock -name data_clk2 -source $CBCLK -divide 4
+
+# userADC_clk = 30.72MHz clock for Angelia_ADC module, results in 7.68MHz clock to the ADC78H90 user ADC chip
+create_generated_clock -name userADC_clk -source _122MHz -divide_by 4 userADC_clk
 
 # PLL generated clocks feeding output pins 
 create_generated_clock -name CBCLK   -source $CBCLK  [get_ports CBCLK]
@@ -81,12 +86,12 @@ create_generated_clock -name CLRCOUT -source $CLRCLK [get_ports CLRCOUT]
 # If setup and hold delays are equal then only need to specify once without max or min 
 
 #12.5MHz clock for Config EEPROM  +/- 10nS setup and hold
-set_input_delay 10  -clock  $clock_12_5MHz { ASMI_interface:ASMI_int_inst|ASMI:ASMI_inst|ASMI_altasmi_parallel_cv82:ASMI_altasmi_parallel_cv82_component|cycloneii_asmiblock2~ALTERA_DATA0}
+set_input_delay 10  -clock  $clock_12_5MHz { ASMI_interface:ASMI_int_inst|ASMI:ASMI_inst|ASMI_altasmi_parallel_cv82:ASMI_altasmi_parallel_cv82_component|sd2~ALTERA_DATA0 }
 
 # data from LTC2208 +/- 2nS setup and hold 
 set_input_delay 2.000 -clock virt_122MHz  { INA*}
 
-
+# data from PHY 
 set_input_delay  -max 0.8  -clock virt_PHY_RX_CLOCK [get_ports {PHY_RX[*] RX_DV}]
 set_input_delay  -min -0.8 -clock virt_PHY_RX_CLOCK -add_delay [get_ports {PHY_RX[*] RX_DV}]
 set_input_delay  -max 0.8 -clock virt_PHY_RX_CLOCK -clock_fall -add_delay [get_ports {PHY_RX[*] RX_DV}]
@@ -112,17 +117,29 @@ set_input_delay  10  -clock data_clk2 {ADCMISO}
 # If setup and hold delays are equal then only need to specify once without max or min 
 
 #12.5MHz clock for Config EEPROM  +/- 10nS
-set_output_delay  10 -clock $clock_12_5MHz {ASMI_interface:ASMI_int_inst|ASMI:ASMI_inst|ASMI_altasmi_parallel_cv82:ASMI_altasmi_parallel_cv82_component|cycloneii_asmiblock2~ALTERA_SCE ASMI_interface:ASMI_int_inst|ASMI:ASMI_inst|ASMI_altasmi_parallel_cv82:ASMI_altasmi_parallel_cv82_component|cycloneii_asmiblock2~ALTERA_SDO ASMI_interface:ASMI_int_inst|ASMI:ASMI_inst|ASMI_altasmi_parallel_cv82:ASMI_altasmi_parallel_cv82_component|cycloneii_asmiblock2~ALTERA_DCLK}
+set_output_delay  10 -clock $clock_12_5MHz {ASMI_interface:ASMI_int_inst|ASMI:ASMI_inst|ASMI_altasmi_parallel_cv82:ASMI_altasmi_parallel_cv82_component|sd2~ALTERA_DCLK ASMI_interface:ASMI_int_inst|ASMI:ASMI_inst|ASMI_altasmi_parallel_cv82:ASMI_altasmi_parallel_cv82_component|sd2~ALTERA_SCE ASMI_interface:ASMI_int_inst|ASMI:ASMI_inst|ASMI_altasmi_parallel_cv82:ASMI_altasmi_parallel_cv82_component|sd2~ALTERA_SDO }
 
 #122.88MHz clock for Tx DAC 
-set_output_delay 0.8 -clock _122MHz { DACD[*] }
+#set_output_delay 0.8 -clock _122MHz {DACD[*]}
+set_output_delay 1.0 -clock $DACD_clock {DACD[*]}
 
-#PHY TX
-#set_output_delay 0.0 -clock PHY_TX_CLOCK [get_ports { PHY_TX* PHY_TX_EN} ]
-set_output_delay  -max 1.0  -clock $phy_data_clock [get_ports {PHY_TX* PHY_TX_EN}]
-set_output_delay  -min -0.8 -clock $phy_data_clock [get_ports {PHY_TX* PHY_TX_EN}]  -add_delay
-set_output_delay  -max 1.0  -clock $phy_data_clock [get_ports {PHY_TX* PHY_TX_EN}]  -clock_fall -add_delay
-set_output_delay  -min -0.8 -clock $phy_data_clock [get_ports {PHY_TX* PHY_TX_EN}]  -clock_fall -add_delay
+# Altera suggestion
+
+set_output_delay  -max 1.0  -clock PHY_TX_CLOCK [get_ports {PHY_TX[*] PHY_TX_EN}]
+
+set_output_delay  -min -0.8 -clock PHY_TX_CLOCK [get_ports {PHY_TX[*] PHY_TX_EN}]  -add_delay
+
+set_output_delay  -max 1.0  -clock PHY_TX_CLOCK [get_ports {PHY_TX[*] PHY_TX_EN}]  -clock_fall -add_delay
+
+set_output_delay  -min -0.8 -clock PHY_TX_CLOCK [get_ports {PHY_TX[*] PHY_TX_EN}]  -clock_fall -add_delay 
+
+#set rising edge constraints for PHY output data was 3.0 and -2.0
+#set_output_delay -clock [get_clocks PHY_TX_CLOCK] -max 0.8 [get_ports {PHY_TX* PHY_TX_EN}]
+#set_output_delay -clock [get_clocks PHY_TX_CLOCK] -min -0.8 [get_ports {PHY_TX* PHY_TX_EN}]
+
+#set falling edge constraints for PHY output data
+#set_output_delay -clock [get_clocks PHY_TX_CLOCK] -clock_fall -max 0.8 [get_ports {PHY_TX* PHY_TX_EN}] -add_delay
+#set_output_delay -clock [get_clocks PHY_TX_CLOCK] -clock_fall -min -0.8 [get_ports {PHY_TX* PHY_TX_EN}] -add_delay
 
 
 # Attenuators - min is referenced to falling edge of clock 
@@ -157,6 +174,10 @@ set_clock_groups -asynchronous  -group { \
 					PLL_IF_inst|altpll_component|auto_generated|pll1|clk[0] \
 					PLL_IF_inst|altpll_component|auto_generated|pll1|clk[1] \
 					PLL_IF_inst|altpll_component|auto_generated|pll1|clk[2] \
+					PLL_IF_inst|altpll_component|auto_generated|pll1|clk[3] \
+					PLL_inst|altpll_component|auto_generated|pll1|clk[0] \
+					PLL_inst|altpll_component|auto_generated|pll1|clk[1] \
+					userADC_clk \
 					data_clk \
 					data_clk2 \
 					CBCLK \
@@ -169,73 +190,67 @@ set_clock_groups -asynchronous  -group { \
 					network_inst|rgmii_send_inst|tx_pll_inst|altpll_component|auto_generated|pll1|clk[0] \
 					network_inst|rgmii_send_inst|tx_pll_inst|altpll_component|auto_generated|pll1|clk[1] \
 					network_inst|rgmii_send_inst|tx_pll_inst|altpll_component|auto_generated|pll1|clk[2] \
-					network_inst|rgmii_send_inst|tx_pll_inst|altpll_component|auto_generated|pll1|clk[4] \
+					tx_clock \
 					PHY_TX_CLOCK \
 				       } \
 				-group {OSC_10MHZ PLL2_inst|altpll_component|auto_generated|pll1|clk[0]} \
-				-group {PHY_RX_CLOCK }
-				
-
-#**************************************************************
-# Set multicycle_path
-#************************************************************** 
-
-#set_multicycle_path -from [get_clocks {PHY_RX_CLOCK}] -to [get_clocks {PHY_RX_CLOCK}] -hold -end  2
-#set_multicycle_path -from [get_clocks {PHY_RX_CLOCK}] -to [get_clocks {PHY_RX_CLOCK}] -setup -end  2
-
-#set_multicycle_path -from [get_clocks {_122MHz}] -to [get_clocks {_122MHz}] -hold -end  2
-#set_multicycle_path -from [get_clocks {_122MHz}] -to [get_clocks {_122MHz}] -setup -end  2
-
-#set_multicycle_path -from [get_clocks {LTC2208_122MHz}] -to [get_clocks {LTC2208_122MHz}] -hold -end  3
-#set_multicycle_path -from [get_clocks {LTC2208_122MHz}] -to [get_clocks {LTC2208_122MHz}] -setup -end  3
-
-#set_multicycle_path -from [get_clocks {LTC2208_122MHz}] -to [get_clocks {LTC2208_122MHz}]  -hold -end  3
-#set_multicycle_path -from [get_clocks {LTC2208_122MHz}] -to [get_clocks {LTC2208_122MHz}]  -setup -end  3
-
-#set_multicycle_path -from [get_clocks {network_inst|rgmii_send_inst|tx_pll_inst|altpll_component|auto_generated|pll1|clk[1]}] -to [get_clocks {PHY_TX_CLOCK}]  -hold -end  2
-#set_multicycle_path -from [get_clocks {network_inst|rgmii_send_inst|tx_pll_inst|altpll_component|auto_generated|pll1|clk[1]}] -to [get_clocks {PHY_TX_CLOCK}]  -setup -end  2
-
-#set_multicycle_path -from [get_clocks {network_inst|rgmii_send_inst|tx_pll_inst|altpll_component|auto_generated|pll1|clk[0]}] -to [get_clocks {network_inst|rgmii_send_inst|tx_pll_inst|altpll_component|auto_generated|pll1|clk[0]}]  -hold -end  3
-#set_multicycle_path -from [get_clocks {network_inst|rgmii_send_inst|tx_pll_inst|altpll_component|auto_generated|pll1|clk[0]}] -to [get_clocks {network_inst|rgmii_send_inst|tx_pll_inst|altpll_component|auto_generated|pll1|clk[0]}]  -setup -end 3
+				-group {PHY_RX_CLOCK } \
+				-group {network_inst|rgmii_send_inst|tx_pll_inst|altpll_component|auto_generated|pll1|clk[3]}
 
 		
 #**************************************************************
 # Set Maximum Delay
 #************************************************************** 
 
-set_max_delay -from network_inst|rgmii_send_inst|tx_pll_inst|altpll_component|auto_generated|pll1|clk[0] -to network_inst|rgmii_send_inst|tx_pll_inst|altpll_component|auto_generated|pll1|clk[0] 21
+set_max_delay -from _122MHz -to _122MHz 12
+set_max_delay -from _122MHz -to PLL_IF_inst|altpll_component|auto_generated|pll1|clk[3] 11
 
-set_max_delay -from network_inst|rgmii_send_inst|tx_pll_inst|altpll_component|auto_generated|pll1|clk[4] -to network_inst|rgmii_send_inst|tx_pll_inst|altpll_component|auto_generated|pll1|clk[0] 21
+set_max_delay -from LTC2208_122MHz -to LTC2208_122MHz 18
 
-set_max_delay -from LTC2208_122MHz -to LTC2208_122MHz 21
+set_max_delay -from network_inst|rgmii_send_inst|tx_pll_inst|altpll_component|auto_generated|pll1|clk[0] -to network_inst|rgmii_send_inst|tx_pll_inst|altpll_component|auto_generated|pll1|clk[0] 22
+set_max_delay -from network_inst|rgmii_send_inst|tx_pll_inst|altpll_component|auto_generated|pll1|clk[0] -to tx_clock 22
 
-set_max_delay -from _122MHz -to _122MHz 13
+set_max_delay -from PHY_RX_CLOCK -to PHY_RX_CLOCK 11
 
-set_max_delay -from PHY_RX_CLOCK -to PHY_RX_CLOCK 12
+set_max_delay -from PLL_IF_inst|altpll_component|auto_generated|pll1|clk[3] -to PLL_IF_inst|altpll_component|auto_generated|pll1|clk[3] 11
+
+set_max_delay -from tx_clock -to tx_clock 22
+
+set_max_delay -from tx_clock -to network_inst|rgmii_send_inst|tx_pll_inst|altpll_component|auto_generated|pll1|clk[0] 22
 
 
 #**************************************************************
 # Set Minimum Delay
 #**************************************************************
 
-#set_min_delay -from network_inst|rgmii_send_inst|tx_pll_inst|altpll_component|auto_generated|pll1|clk[1] -to PHY_TX_CLOCK -2
+set_min_delay -from virt_PHY_RX_CLOCK -to PHY_RX_CLOCK -4
 
-#set_min_delay -from PLL_IF_inst|altpll_component|auto_generated|pll1|clk[2] -to PLL_IF_inst|altpll_component|auto_generated|pll1|clk[1] -1
+set_min_delay -from PHY_RX_CLOCK -to PHY_RX_CLOCK -6
 
-set_min_delay -from PHY_RX_CLOCK -to PHY_RX_CLOCK -1
+set_min_delay -from PLL_IF_inst|altpll_component|auto_generated|pll1|clk[2] -to PLL_IF_inst|altpll_component|auto_generated|pll1|clk[1] -1
+
 
 #**************************************************************
 # Set False Paths
 #**************************************************************
 
-#set_false_path -from network_inst|rgmii_send_inst|tx_pll_inst|altpll_component|auto_generated|pll1|clk[4] -to network_inst|rgmii_send_inst|tx_pll_inst|altpll_component|auto_generated|pll1|clk[0] 
+#set false paths for PHY Tx 
+set_false_path -setup -rise_from [get_clocks tx_clock] -fall_to [get_clocks PHY_TX_CLOCK]
+set_false_path -setup -fall_from [get_clocks tx_clock] -rise_to [get_clocks PHY_TX_CLOCK]
+set_false_path -setup -rise_from [get_clocks tx_clock] -rise_to [get_clocks PHY_TX_CLOCK]
+set_false_path -setup -fall_from [get_clocks tx_clock] -fall_to [get_clocks PHY_TX_CLOCK]
+
+#set false paths for PHY Rx
+set_false_path -setup -rise_from [get_clocks virt_PHY_RX_CLOCK] -fall_to [get_clocks PHY_RX_CLOCK]
+set_false_path -setup -fall_from [get_clocks virt_PHY_RX_CLOCK] -rise_to [get_clocks PHY_RX_CLOCK]
+set_false_path -setup -rise_from [get_clocks virt_PHY_RX_CLOCK] -rise_to [get_clocks PHY_RX_CLOCK]
+set_false_path -setup -fall_from [get_clocks virt_PHY_RX_CLOCK] -fall_to [get_clocks PHY_RX_CLOCK]
+
 
 set_false_path -from [get_clocks {LTC2208_122MHz}] -to [get_clocks {LTC2208_122MHz_2}]
 
 # Set false path to generated clocks that feed output pins
-set_false_path -to [get_ports {CMCLK CBCLK CLRCIN CLRCOUT ATTN_CLK* SSCK ADCCLK SPI_SCK PHY_MDC PHY_TX_CLOCK }]
-
-# Set false paths to remove irrelevant setup and hold analysis 
+set_false_path -to [get_ports {CMCLK CBCLK CLRCIN CLRCOUT ATTN_CLK* SSCK ADCCLK SPI_SCK PHY_MDC PHY_TX_CLOCK}]
 
 # don't need fast paths to the LEDs and adhoc outputs so set false paths so Timing will be ignored
 set_false_path -to { Status_LED DEBUG_LED* DITH* FPGA_PTT  NCONFIG  RAND*  USEROUT* FPGA_PLL DAC_ALC}

@@ -123,7 +123,7 @@ module Rx_specific_CC
 			);
 			
 parameter port = 16'd1025;	
-parameter NR = 8;		
+parameter NR;
 			
 localparam 
 				IDLE = 1'd0,
@@ -131,7 +131,7 @@ localparam
 			
 reg [31:0] CC_sequence_number;
 reg [10:0] byte_number;
-reg [$clog2(NR):0] j;
+integer j;
 reg [9:0] k;
 reg [10:0]l;
 

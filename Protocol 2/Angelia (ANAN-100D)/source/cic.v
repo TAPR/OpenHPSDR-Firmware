@@ -87,12 +87,12 @@ always @(posedge clock) begin
 	integer index;
 
 	//  Integrators
-//	if (reset) begin 
-//			for(index = 1; index < STAGES; index = index + 1) begin
-//			integrator_data[index + 1] <= 0;
-//		end
-//	end 
-//	else	
+	if (reset) begin 
+			for(index = 1; index < STAGES + 1; index = index + 1) begin
+			integrator_data[index] <= 0;
+		end
+	end 
+	else	
 	if(in_strobe) begin
 		integrator_data[1] <= integrator_data[1] + in_data;
 		for(index = 1; index < STAGES; index = index + 1) begin
@@ -101,11 +101,11 @@ always @(posedge clock) begin
 	end
 
 	// Combs
-//	if(reset) begin
-//			for(index = 1; index < STAGES; index = index + 1) begin
-//			comb_data[index + 1] <= 0;	
-//			end
-//	end
+	if(reset) begin
+			for(index = 1; index < STAGES + 1; index = index + 1) begin
+			comb_data[index]  <= 0;	
+			end
+	end
 	if(out_strobe) begin
 		comb_data[1] <= integrator_data[STAGES] - comb_last[0];
 		comb_last[0] <= integrator_data[STAGES];
