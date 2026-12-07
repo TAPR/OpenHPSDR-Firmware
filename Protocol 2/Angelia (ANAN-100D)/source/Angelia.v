@@ -506,6 +506,9 @@
 
 2019	Apr 15 - (N1GP) Fixed Mic Boost (and other) issues in TLV320_SPI
 			 - Changed FW version number to v1.19
+
+2019	Apr 17 - (N1GP) Updated phy timing to 5270
+			 - Changed FW version number to v1.20
 */
 
 module Angelia(
@@ -689,7 +692,7 @@ parameter M_TPD   = 4;
 parameter IF_TPD  = 2;
 
 localparam board_type = 8'h03;		  	// 00 for Metis, 01 for Hermes, 02 for Griffin, 03 for Angelia, and 05 for Orion
-parameter  Angelia_version = 8'd119;	// FPGA code version
+parameter  Angelia_version = 8'd120;	// FPGA code version
 parameter  protocol_version = 8'd38;	// openHPSDR protocol version implemented
 
 //--------------------------------------------------------------

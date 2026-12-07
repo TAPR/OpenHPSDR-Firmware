@@ -71,12 +71,12 @@ parameter board_type,
 
 localparam
     IDLE        = 10'd0,
-    RX_SEND     = 10'd1,
-    RX_SEND_2   = 10'd2,
-    WIDEBAND    = 10'd4,
-    WIDEBAND_2  = 10'd8,
-    response    = 10'd16,
-    SEND        = 10'd32,
+    response    = 10'd1,
+    SEND        = 10'd2,
+    RX_SEND     = 10'd4,
+    RX_SEND_2   = 10'd8,
+    WIDEBAND    = 10'd16,
+    WIDEBAND_2  = 10'd32,
     MIC_SEND    = 10'd64,
     MIC_SEND_2  = 10'd128,
     CC_SEND     = 10'd256,
@@ -129,6 +129,7 @@ wire [31:0] clock_frequency = master_clock;
 //datetime datetime_inst(.epoch_min (epoch_min));
 
 always @(posedge tx_clock) 
+`ifdef nostuck
   begin
   if ((state > IDLE) && !run) begin				// prevents code getting stuck when run not active
       if (stuck_cnt < 29'd250000000)
@@ -138,7 +139,13 @@ always @(posedge tx_clock)
           stuck_cnt <= 29'd0;
       end
   end
+  else
+      stuck_cnt <= 29'd0;
+`endif
 
+
+  if (!run && state > SEND) state <= IDLE;
+  else begin
   case (state)
 		IDLE: 
 			begin
