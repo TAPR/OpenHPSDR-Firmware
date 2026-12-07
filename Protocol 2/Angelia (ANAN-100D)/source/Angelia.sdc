@@ -41,7 +41,7 @@ derive_clock_uncertainty
 set CMCLK  PLL_IF_inst|altpll_component|auto_generated|pll1|clk[0]
 set CBCLK  PLL_IF_inst|altpll_component|auto_generated|pll1|clk[1]
 set CLRCLK PLL_IF_inst|altpll_component|auto_generated|pll1|clk[2]
-set DACD_clock PLL_IF_inst|altpll_component|auto_generated|pll1|clk[3]
+#set DACD_clock PLL_IF_inst|altpll_component|auto_generated|pll1|clk[3]
 
 set clock_12_5MHz network_inst|rgmii_send_inst|tx_pll_inst|altpll_component|auto_generated|pll1|clk[2]
 
@@ -117,8 +117,8 @@ set_input_delay  10  -clock data_clk2 {ADCMISO}
 set_output_delay  10 -clock $clock_12_5MHz {ASMI_interface:ASMI_int_inst|ASMI:ASMI_inst|ASMI_altasmi_parallel_cv82:ASMI_altasmi_parallel_cv82_component|sd2~ALTERA_DCLK ASMI_interface:ASMI_int_inst|ASMI:ASMI_inst|ASMI_altasmi_parallel_cv82:ASMI_altasmi_parallel_cv82_component|sd2~ALTERA_SCE ASMI_interface:ASMI_int_inst|ASMI:ASMI_inst|ASMI_altasmi_parallel_cv82:ASMI_altasmi_parallel_cv82_component|sd2~ALTERA_SDO }
 
 #122.88MHz clock for Tx DAC 
-#set_output_delay 0.8 -clock _122MHz {DACD[*]}
-set_output_delay 0.8 -clock $DACD_clock {DACD[*]}
+set_output_delay 1.0 -clock _122MHz {DACD[*]}
+#set_output_delay 0.8 -clock $DACD_clock {DACD[*]}
 
 # Altera suggestion
 
@@ -202,18 +202,16 @@ set_clock_groups -asynchronous  -group { \
 # Set Maximum Delay
 #************************************************************** 
 
-set_max_delay -from _122MHz -to _122MHz 11
-set_max_delay -from _122MHz -to PLL_IF_inst|altpll_component|auto_generated|pll1|clk[3] 7
+set_max_delay -from _122MHz -to _122MHz 12
 
 set_max_delay -from network_inst|rgmii_send_inst|tx_pll_inst|altpll_component|auto_generated|pll1|clk[0] -to network_inst|rgmii_send_inst|tx_pll_inst|altpll_component|auto_generated|pll1|clk[0] 22
 set_max_delay -from network_inst|rgmii_send_inst|tx_pll_inst|altpll_component|auto_generated|pll1|clk[0] -to tx_clock 22
 
-set_max_delay -from LTC2208_122MHz -to LTC2208_122MHz 19
+set_max_delay -from LTC2208_122MHz -to LTC2208_122MHz 18
 
+set_max_delay -from PHY_RX_CLOCK -to PHY_RX_CLOCK 10
 
-set_max_delay -from PHY_RX_CLOCK -to PHY_RX_CLOCK 9
-
-set_max_delay -from PLL_IF_inst|altpll_component|auto_generated|pll1|clk[3] -to PLL_IF_inst|altpll_component|auto_generated|pll1|clk[3] 12
+set_max_delay -from PLL_IF_inst|altpll_component|auto_generated|pll1|clk[2] -to _122MHz 10
 
 set_max_delay -from tx_clock -to tx_clock 22
 
@@ -226,6 +224,8 @@ set_max_delay -from tx_clock -to network_inst|rgmii_send_inst|tx_pll_inst|altpll
 
 set_min_delay -from virt_PHY_RX_CLOCK -to PHY_RX_CLOCK -4
 
+set_min_delay -from network:network_inst|icmp:icmp_inst|state.* -1
+set_min_delay -to audio_I2S:audio_I2S_inst|get_count[*] -1
 
 #**************************************************************
 # Set False Paths

@@ -413,6 +413,21 @@
 					- changed protocol version number to v3.3
 					- removed all max/min delay constraints in Angelia.sdc file, compiled
 					- retimed/recompiled iteratively until timing closed
+				15 - modified the following additional FIFO megafunctions by selecting the 
+						"Add an extra MSB to usedw port(s)" option:
+							EPCS_fifo (increased used word sizes to [10:0]EPCS_Rx_used, [10:0]EPCS_wrused)
+							Mic_fifo (already using it)
+							Rx_fifo (increased used word sizes to [11:0] Rx_used[0:NR-1])
+							Rx_Audio_fifo (already using it)
+							SP_fifo (already using it)
+							Tx1_IQ_fifo (increased used word size to [12:0]write_used)
+							icmp_fifo (usedw output not used)
+					- removed PLL_IF/.c3 output
+					- changed DACD ref clock to negedge _122MHz
+					- changed temp_DACD ref clock to C122_clk
+					- changed version number to v11.1
+					- removed all max/min delay constraints in Angelis.sdc file, compiled
+					- retimed/recompiled iteratively until timing was closed
 					
 */
 
@@ -596,7 +611,7 @@ parameter M_TPD   = 4;
 parameter IF_TPD  = 2;
 
 localparam board_type = 8'h03;		  	// 00 for Metis, 01 for Hermes, 02 for Griffin, 03 for Angelia, and 05 for Orion
-parameter  Angelia_version = 8'd110;	// FPGA code version
+parameter  Angelia_version = 8'd111;	// FPGA code version
 parameter  protocol_version = 8'd33;	// openHPSDR protocol version implemented
 
 //--------------------------------------------------------------
@@ -655,7 +670,7 @@ wire C122_cbrise;
 
 // Generate CMCLK (12.288MHz), CBCLK(3.072MHz) and CLRCLK (48kHz) from 122.88MHz using PLL
 // NOTE: CBCLK is generated at 180 degress so that LRCLK occurs on negative edge of BCLK 
-PLL_IF PLL_IF_inst (.inclk0(_122MHz), .c0(CMCLK), .c1(CBCLK), .c2(CLRCLK), .c3(DACD_clock), .locked(IF_locked));
+PLL_IF PLL_IF_inst (.inclk0(_122MHz), .c0(CMCLK), .c1(CBCLK), .c2(CLRCLK), .locked(IF_locked));
 
 pulsegen pulse  (.sig(CBCLK), .rst(IF_rst), .clk(!CMCLK), .pulse(C122_cbrise));  // pulse on rising edge of BCLK for Rx/Tx frequency calculations
 
@@ -912,7 +927,7 @@ endgenerate
 wire 			Rx_fifo_wreq[0:NR-1];
 wire  [7:0] Rx_fifo_data[0:NR-1];
 wire        Rx_fifo_full[0:NR-1];
-wire [10:0] Rx_used[0:NR-1];
+wire [11:0] Rx_used[0:NR-1];
 wire        Rx_fifo_clr[0:NR-1];
 wire 			Rx_fifo_empty;
 wire 			fifo_clear;
@@ -1180,7 +1195,7 @@ audio_I2S audio_I2S_inst (.BCLK(CBCLK), .empty(Audio_empty), .LRCLK(CLRCLK), .da
 wire Tx1_fifo_wrreq;
 wire [47:0]C122_IQ1_data;
 wire [47:0]Tx1_IQ_data;
-wire [11:0]write_used;
+wire [12:0]write_used;
 
 Tx1_IQ_fifo Tx1_IQ_fifo_inst(.wrclk (rx_clock),.rdreq (req1),.rdclk (_122MHz),.wrreq(Tx1_fifo_wrreq), 
 					 .data (Tx1_IQ_data), .q(C122_IQ1_data), .aclr(!run | IF_rst), .wrusedw(write_used));
@@ -1227,11 +1242,11 @@ wire almost_empty = (write_used[11:9] == 4'b0001) ? 1'b1 : 1'b0;  // <= 511 samp
 */
 
 wire [7:0]EPCS_data;
-wire [9:0]EPCS_Rx_used;
+wire [10:0]EPCS_Rx_used;
 wire  EPCS_rdreq;
 wire [31:0] num_blocks;  
 wire EPCS_full;
-wire [9:0] EPCS_wrused;
+wire [10:0] EPCS_wrused;
 
 
 EPCS_fifo EPCS_fifo_inst(.wrclk (rx_clock),.rdreq (EPCS_rdreq),.rdclk (clock_12_5MHz),.wrreq(EPCS_FIFO_enable),  
@@ -1296,14 +1311,14 @@ sidetone sidetone_inst( .clock(CLRCLK), .enable(sidetone), .tone_freq(tone_freq)
 reg [15:0]temp_ADC[0:1];
 reg [15:0] temp_DACD;
 
-always @ (posedge DACD_clock)
-	temp_DACD <= {DACD/*C122_cordic_i_out[21:8]*/, 2'b0}; 
+//always @ (posedge DACD_clock)
+//	temp_DACD <= {DACD/*C122_cordic_i_out[21:8]*/, 2'b0}; 
 
 always @ (posedge C122_clk) 
 begin 
 
 	 //{DAC,x} <= {x, C122_cordic_i_out[21:8], 2'b0}; // make DACD 16-bits, use high bits for DACD
-	//temp_DACD <= {DACD, 2'b00};
+	temp_DACD <= {DACD, 2'b00};
 	
    if (RAND) begin	// RAND set so de-ramdomize
 		if (INA[0]) temp_ADC[0] <= {~INA[15:1],INA[0]};
@@ -1617,7 +1632,8 @@ cpl_cordic # (.IN_WIDTH(17))
 */
 
 
-always @ (posedge DACD_clock)
+//always @ (posedge DACD_clock)
+always @ (negedge _122MHz)
 	DACD <= IO4 ? C122_cordic_i_out[21:8] : 14'b0;   // select top 14 bits for DAC data // disable TX DAC if IO4 active
  
 
@@ -1975,7 +1991,7 @@ debounce de_IO5	(.clean_pb(debounce_IO5),	.pb(!IO5), 		 .clk(CMCLK));
 //wire osc_80khz;
 //wire locked_10MHz;
 //wire _122_90;
-wire DACD_clock;
+//wire DACD_clock;
 
 // Use a PLL to divide 10MHz clock to 80kHz
 //C10_PLL PLL2_inst (.inclk0(OSC_10MHZ), .c0(ref_80khz), .locked(locked_10MHz));
