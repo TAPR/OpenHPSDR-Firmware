@@ -51,7 +51,7 @@ set_global_assignment -name PARTITION_COLOR 16764057 -entity OzyII -section_id T
 set_global_assignment -name LL_ROOT_REGION ON -entity OzyII -section_id "Root Region"
 set_global_assignment -name LL_MEMBER_STATE LOCKED -entity OzyII -section_id "Root Region"
 set_global_assignment -name AUTO_MERGE_PLLS OFF
-set_global_assignment -name SEED 2
+set_global_assignment -name SEED 3
 set_location_assignment LCCOMB_X4_Y17_N22 -to "i2c_interface:interface_inst|i2c_master:master_inst|scl~1"
 set_location_assignment PIN_45 -to ATLAS_C23
 set_location_assignment PIN_49 -to ATLAS_C22
@@ -234,6 +234,9 @@ set_global_assignment -name QIP_FILE Tx1_IQ_fifo.qip
 set_global_assignment -name QIP_FILE PLL_2.qip
 set_global_assignment -name QIP_FILE ASMI.qip
 set_global_assignment -name QIP_FILE Mic_fifo.qip
+
+
+
 
 
 

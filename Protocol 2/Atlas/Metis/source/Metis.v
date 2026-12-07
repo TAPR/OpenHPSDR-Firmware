@@ -168,7 +168,7 @@ parameter M_TPD   = 4;
 parameter IF_TPD  = 2;
 
 localparam board_type = 8'h00;		  	// 00 for Metis, 01 for Hermes, 02 for ANAN-10E, 03 for Angelia, and 05 for Orion
-parameter  Metis_version = 8'd40;	// FPGA code version
+parameter  Metis_version = 8'd41;	// FPGA code version
 parameter  beta_version = 8'd0;	// Should be 0 for official release
 parameter  protocol_version = 8'd43;	// openHPSDR protocol version implemented
 
@@ -1020,7 +1020,7 @@ wire         freq_data_ready;
 	The data format is as follows:
 	
         <[96]sync0><[95]merc1_2_pres><[94:93]sampling_rate><[92]PTT><[91:89]address><[88:57]frequency><[56:54]clock_source>
-        <[53:47]OC><[46:15]Alex_data><[14]DITHER><[13]RAND><[12:5]Drive_Level><[4]Alex_enable><[3:2]RxN_preamps><[1:0]adc2>
+        <[53:47]OC><[46:15]Alex_data><[14]DITHER><[13]RAND><[12:5]Drive_Level><[4]Alex_enable[0]><[3:2]RxN_preamps><[1:0]adc2>
 	
 	Total of 94 bits. OC is the open collector data on Penelope.
 	The clock source decodes as follows:
@@ -1036,9 +1036,10 @@ wire         freq_data_ready;
 */
 
 reg  [31:0] IF_phase_word [0:NR+2];
+wire [7:0] Alex_enable;
 wire [1:0] _10MHz_reference;
 wire _128MHz_reference;
-wire [96:0] IF_xmit_data;
+wire [101:0] IF_xmit_data;
 reg   [2:0] CC_address;     // C&C address  0 - 7 
 wire        IF_CC_rdy, IF_CC_pulse;
 ////////////////////////////////////////////////////////////////////////////////
@@ -1049,10 +1050,9 @@ wire        IF_CC_rdy, IF_CC_pulse;
 reg   [7:0] IF_OD;       		// user outputs on Metis DB-9 pins 1-4
 reg         IF_RAND;     		// when set randomizer in ADC on Mercury on
 reg         IF_DITHER;   		// when set dither in ADC on Mercury on
-reg  [1:0] RxN_preamps;		// Mercury boards preamp states (0000=all preamps OFF, 0001=Merc1 preamp ON, 0010=Merc2 preamp ON, etc)
-reg	Merc_atten_on_Tx; // 0 = disabled, 1 = enabled
+reg  [1:0] RxN_preamps;		// Mercury boards preamp states (00=all preamps OFF, 01=Merc1 preamp ON, 10=Merc2 preamp ON)
 
-assign RxN_preamps = (FPGA_PTT & Merc_atten_on_Tx) ? 2'b0 : ~Mercury_Attenuator[1:0];
+assign RxN_preamps = ~Mercury_Attenuator[1:0];
 //assign RxN_preamps = {Attenuator1 >= 6'd20, Attenuator0 >= 6'd20};
 
 reg   [6:0] IF_OC;
@@ -1076,13 +1076,13 @@ end
 //wire set_20Db_atten = FPGA_PTT ? ((atten0_on_Tx) < 5'd20 ? 1'b0 : 1'b1) : ~Merc1_preamp;
 
 /*
-        <[96]sync0><[95]merc1_2_pres><[94:93]sampling_rate><[92]PTT><[91:89]address><[88:57]frequency><[56:54]clock_source>
-        <[53:47]OC><[46:15]Alex_data><[14]DITHER><[13]RAND><[12:5]Drive_Level><[4]Alex_enable><[3:2]RxN_preamps><[1:0]adc2>
+        <[101:97]Attn_Ctrl><[96]sync0><[95]merc1_2_pres><[94:93]sampling_rate><[92]PTT><[91:89]address><[88:57]frequency><[56:54]clock_source>
+        <[53:47]OC><[46:15]Alex_data><[14]DITHER><[13]RAND><[12:5]Drive_Level><[4]Alex_enable[0]><[3:2]RxN_preamps><[1:0]adc2>
 */
-assign IF_xmit_data = {IF_SyncRx[0][1],merc1_2_pres,sampling_rate[CC_address],FPGA_PTT,CC_address,IF_phase_word[CC_address],_128MHz_reference,_10MHz_reference,
-                       Open_Collector[7:1],IF_Alex_data,IF_DITHER, IF_RAND,Drive_Level,Alex_enable,RxN_preamps,IF_RxADC1,IF_RxADC0};
+assign IF_xmit_data = {FPGA_PTT?atten0_on_Tx:Attenuator0,IF_SyncRx[0][1],merc1_2_pres,sampling_rate[CC_address],FPGA_PTT,CC_address,IF_phase_word[CC_address],_128MHz_reference,_10MHz_reference,
+                       Open_Collector[7:1],IF_Alex_data,IF_DITHER, IF_RAND,Drive_Level,Alex_enable[0],RxN_preamps,IF_RxADC1,IF_RxADC0};
 
-NWire_xmit  #(.OSL(97), .OSW(1), .ICLK_FREQ(48000000), .XCLK_FREQ(48000000), .SEND_FREQ(10000)) 
+NWire_xmit  #(.OSL(102), .OSW(1), .ICLK_FREQ(48000000), .XCLK_FREQ(48000000), .SEND_FREQ(10000)) 
       CCxmit (.irst(IF_rst), .iclk(IF_clk), .xrst(IF_rst), .xclk(IF_clk),
               .xdata(IF_xmit_data), .xreq(1'b1), .xrdy(IF_CC_rdy), .xack(), .dout(CC));
 
@@ -1096,9 +1096,11 @@ wire [15:0] Alex_upper = (FPGA_PTT && Alex_Tx_data_ok) ? Alex_Tx_data : Alex_dat
 wire [31:0] C125_Alex_data = {Alex_upper[15:12], run & PA_enable & (FPGA_PTT | Alex_upper[11]),
                                                              Alex_upper[10:0], Alex_data[15:0]};
 
+//OLD WAY wire [31:0] C125_Alex_data = {Alex_data[31:28], run ? (FPGA_PTT | Alex_data[27]) : 1'b0, Alex_data[26:0]};
+
 wire [31:0] IF_Alex_data;
 cdc_mcp #(32) Alex_cdc_inst
-  (.a_rst(C125_rst), .a_clk(rx_clock), .a_data(C125_Alex_data), .a_data_rdy(Rx_data_ready), .b_rst(IF_rst), .b_clk(IF_clk), .b_data(IF_Alex_data));
+  (.a_rst(C125_rst), .a_clk(rx_clock), .a_data(C125_Alex_data), .a_data_rdy(HP_data_ready), .b_rst(IF_rst), .b_clk(IF_clk), .b_data(IF_Alex_data));
 
 `ifdef DONT           
 NEED TO FIGURE OUT the Drive_Level, CW_RF dilema, for now PC CW works
@@ -1269,9 +1271,14 @@ assign HEART_BEAT = HB_counter[25];  // Blink
 
 reg [26:0]HB_counter;
 always @(posedge PHY_CLK125) HB_counter = HB_counter + 1'b1;
-assign RAM_A3 = HB_counter[25];  // Blink
-assign RAM_A4 = ~(IF_SyncRx[0][1]);
-assign RAM_A5 = ~(SyncRx[0][1]);
+assign RAM_A4 = HB_counter[25];  // Blink
+assign RAM_A5 = ~(IF_SyncRx[0][1]);
+assign RAM_A6 = ~(SyncRx[0][1]);
+
+assign RAM_A0 = Alex_enable[0];
+assign RAM_A1 = IF_Alex_data[26];
+assign RAM_A2 = IF_Alex_data[25];
+assign RAM_A3 = IF_Alex_data[24];
 
 function integer clogb2;
 input [31:0] depth;
