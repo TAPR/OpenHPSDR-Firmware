@@ -196,7 +196,7 @@ set_max_delay -from tx_clock -to tx_clock 19
 
 set_min_delay -from virt_PHY_RX_CLOCK -to PHY_RX_CLOCK -4
 
-#set_min_delay -from PHY_RX_CLOCK -to PHY_RX_CLOCK -4
+set_min_delay -from PHY_RX_CLOCK -to PHY_RX_CLOCK -2
 
 #**************************************************************
 # Set False Paths

@@ -111,7 +111,7 @@ module SPI(
 reg [3:0] spi_state;
 reg [5:0] data_count;
 reg [47:0] previous_Alex_data;
-reg delay1; 
+reg loop_count; 		// used to send data word twice each time the data word changes
  
 always @ (posedge spi_clock)
 begin
@@ -119,10 +119,9 @@ case (spi_state)
 0:	begin
 		if (reset | ( enable & (Alex_data != previous_Alex_data))) begin
 			data_count <= 6'd47;				// set starting bit count to 47
-			delay1 <= delay1 + 1'b1;					// allow overflow
-			if (delay1 == 1'b1) spi_state <= 4'd0; // effect is to delay one clock cycle
-			else spi_state <= 4'd1;						// after data word changes before sending it to the bus
+			spi_state <= 1'b1;
 		end
+		else spi_state <= 0;					// wait for Alex data to change
 	end		
 1:	begin
 		if (reset) begin
@@ -160,11 +159,16 @@ case (spi_state)
 		Tx_load_strobe <= 1'b0;				// reset Tx_load_strobe
 		spi_state <= 4'd1;					// now send 32 bits of Rx data (16 bits Rx1 followed by 16 bits Rx0) data out on the SPI bus
 	end
-6: begin
-		Rx_load_strobe <= 1'b0;				// reset Rx_load_strobe
-		SPI_data <= 1'b0;						// reset the data line (in case it is set, not really necessary to do but nicer scope behavior on the bus)
-		previous_Alex_data <= Alex_data;
-		spi_state <= 4'd0;					// go wait for a change in the Alex data word
+6:	begin
+	Rx_load_strobe <= 1'b0;				// reset Rx strobe
+	loop_count <= loop_count + 1'b1; // loop_count increments each time the SPI data word is sent after a word change is detected
+	if (loop_count == 1'b1) begin			
+				spi_state <= 1;			// send data word twice
+		end
+		else begin
+			previous_Alex_data <= Alex_data; // save current data
+			spi_state <= 0;						// reset for next run
+		end
 	end
 endcase
 end

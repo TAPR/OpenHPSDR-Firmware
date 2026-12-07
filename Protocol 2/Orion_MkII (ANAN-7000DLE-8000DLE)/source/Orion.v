@@ -433,6 +433,12 @@
 					- removed all max/min delay constraints from Orion.sdc
 					- retimed/compiled iteratively until timing closed
 					
+		Mar 18	- removed yesterday's on-spi-clock delay coding in SPI.v
+					- modified SPI.v to send Alex data word twice when the Alex data word changes
+					- changed FW version number to v0.8
+					- removed all max/min delay constraints from Orion.sdc
+					- retimed/compiled iteratively until timing closed					
+					
 */
 
 module Orion(
@@ -632,7 +638,7 @@ parameter M_TPD   = 4;
 parameter IF_TPD  = 2;
 
 localparam board_type = 8'h05;		  	// 00 for Metis, 01 for Hermes, 02 for Griffin, 03 for Angelia, and 05 for Orion
-parameter  Orion_version = 8'd7;			// FPGA code version
+parameter  Orion_version = 8'd8;			// FPGA code version
 parameter  protocol_version = 8'd33;	// openHPSDR protocol version implemented
 
 //--------------------------------------------------------------
