@@ -137,8 +137,8 @@ else begin
 				wrenable <= 0; 
 				state <= 13; 				
 		 end 
-		 else begin  
-		 		data_out <= data_in_I[23:16];
+		 else begin 
+				data_out <= data_in_I[23:16];
 				state <= 8;
 		 end 
 		end 

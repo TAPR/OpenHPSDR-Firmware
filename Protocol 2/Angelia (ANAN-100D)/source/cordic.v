@@ -121,6 +121,7 @@ reg signed [WZ-1:0] Z [0:STG-1];
 wire signed [WR-1:0] in_data_ext = {in_data[IN_WIDTH-1], in_data, {EXTRA_BITS{1'b0}}};
 wire [1:0] quadrant = phase[WP-1:WP-2];
 
+
 always @(posedge clock)
 begin
   if (reset) begin 
@@ -139,10 +140,10 @@ begin
 		 2: begin X[0] <= -in_data_ext;   Y[0] <= -in_data_ext; end
 		 3: begin X[0] <=  in_data_ext;   Y[0] <= -in_data_ext; end
 	  endcase
-  end 
 
-  //subtract quadrant and Pi/4 from the angle
-  Z[0] <= {~phase[WP-3], ~phase[WP-3], phase[WP-4:WP-WZ-1]};
+	  //subtract quadrant and Pi/4 from the angle
+	  Z[0] <= {~phase[WP-3], ~phase[WP-3], phase[WP-4:WP-WZ-1]};
+  end 
 
   //advance NCO
   if 

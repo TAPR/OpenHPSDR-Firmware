@@ -74,14 +74,11 @@ module CC_encoder (
 							input [15:0]Supply_volts,
 							input [15:0]User_ADC1,
 							input [15:0]User_ADC2,
-							input [3:0] User_IO,
-							input empty,
-							input full,
+							input [7:0] User_IO,
 							input pk_detect_ack,		// from Orion_ADC
 							input FPGA_PTT,
 							input [15:0] Debug_data,
 						
-						   //output reg [7:0] CC_data[0:56],
 							output reg [7:0] CC_data[0:55],
 							output reg ready,
 							output reg pk_detect_reset // to Orion_ADC 
@@ -139,15 +136,15 @@ begin
 	{memory[52],  temp[52]}  <= {temp[52], User_ADC2[7:0]};
 	{memory[53],  temp[53]}  <= {temp[53], User_ADC1[15:8]};		// User_ADC1 input 
 	{memory[54],  temp[54]}  <= {temp[54], User_ADC1[7:0]};							
-	{memory[55],  temp[55]}  <= {temp[55], 4'b0,  User_IO};				// sent in real time
+	{memory[55],  temp[55]}  <= {temp[55],  User_IO};				// sent in real time
 				   memory[56]   <= 8'd0;  									// spare
 end	
 	
 // set ready flag when C&C data changes. Clear flag when ACK received
 
 
-reg [2:0] state = 0;
-reg [5:0] count = 0;
+reg [2:0]  state = 0;
+reg [5:0]  count = 0;
 reg [24:0] counter = 0;
 reg [7:0]  rate;
 

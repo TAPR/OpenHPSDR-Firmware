@@ -52,31 +52,13 @@ module phy_cfg(
 //-----------------------------------------------------------------------------
 
 //mdio register values
-wire [15:0] values [8:0];
-assign values[8] = {6'b0, allow_1Gbit, 9'b0};
-assign values[7] = 16'h8104;
-assign values[6] = {8'h20, 8'h77};  //rx and tx clock delay, in 0.12 ns units to reg 104h, changed 25 Sept
-assign values[5] = 16'h8105;
-assign values[4] = 16'h0000;			// no Rx pad skews, reg 105h		
-assign values[3] = 16'h8106;
-assign values[2] = 16'h7777;			// no Tx pad skews, reg 106h, added 25th Sept
-assign values[1] = 16'h1300;
-assign values[0] = 16'hxxxx;
-
+logic [15:0] values [8:0];
 
 //mdio register addresses 
-wire [4:0] addresses [8:0];
-assign addresses[8] = 9;
-assign addresses[7] = 11;
-assign addresses[6] = 12;
-assign addresses[5] = 11;
-assign addresses[4] = 12;
-assign addresses[3] = 11;
-assign addresses[2] = 12;
-assign addresses[1] = 0;
-assign addresses[0] = 31; 
+logic [4:0] addresses [8:0];
 
 reg [3:0] word_no; 
+
 
 //-----------------------------------------------------------------------------
 //                            state machine
@@ -90,16 +72,34 @@ wire ready;
 wire [15:0] rd_data;
 reg rd_request, wr_request;
 
+
 //state machine  
 localparam READING = 1'b0, WRITING = 1'b1;  
 reg state = READING;  
 
-
 always @(posedge clock)  
   begin
-
-  if (init_request || (allow_1Gbit != last_allow_1Gbit))
-	init_required <= 1;
+  if (init_request || (allow_1Gbit != last_allow_1Gbit))  begin
+    init_required <= 1;
+    values[8] = {6'b0, allow_1Gbit, 9'b0};
+    values[7] = 16'h8104;
+    values[6] = 16'h4477;  // plus rx and tx clock delay, in 0.12 ns units to reg 104h, changed 25 Sept
+    values[5] = 16'h8105;
+    values[4] = 16'h0000;			// Rx pad skews, reg 105h		
+    values[3] = 16'h8106;
+    values[2] = 16'h7777;			// Tx pad skews, reg 106h, added 25th Sept
+    values[1] = 16'h1300;
+    values[0] = 16'hxxxx;
+    addresses[8] = 9;
+    addresses[7] = 11;
+    addresses[6] = 12;
+    addresses[5] = 11;
+    addresses[4] = 12;
+    addresses[3] = 11;
+    addresses[2] = 12;
+    addresses[1] = 0;
+    addresses[0] = 31; 
+  end
   
   if (ready)
     case (state)

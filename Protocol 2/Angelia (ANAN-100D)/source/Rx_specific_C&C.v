@@ -132,8 +132,6 @@ localparam
 reg [31:0] CC_sequence_number;
 reg [10:0] byte_number;
 integer j;
-reg [9:0] k;
-reg [10:0]l;
 
 reg state;
 
@@ -154,33 +152,25 @@ begin
 		PROCESS:
 			begin
 				case (byte_number) 	//save balance of sequence number
-				  1,2,3: begin
-								CC_sequence_number 		<= {CC_sequence_number[31-8:0], udp_rx_data};
-							//	HW_reset <= 1'b1;
-							end
+					1,2,3: begin
+						CC_sequence_number 		<= {CC_sequence_number[31-8:0], udp_rx_data};
+					//	HW_reset <= 1'b1;
+					end
 					// 4:	number of ADCs
-					   5: dither 						<= udp_rx_data;
-						6: random			 			<= udp_rx_data;
-						7: EnableRx0_7					<= udp_rx_data; 
-						
+					5: dither 						<= udp_rx_data;
+					6: random			 			<= udp_rx_data;
+					7: EnableRx0_7					<= udp_rx_data; 
 				 endcase
 						
-					for (k = 0, j = 0; j < NR ; k = k + 6, j++)
+					for ( j = 0; j < NR ; j = j + 1)
 					begin 						
 						case (byte_number)
-						 k + 17 : RxADC[j]  				  <= udp_rx_data; 
-						 k + 18 : RxSampleRate[j][15:8] <= udp_rx_data;
-						 k + 19 : RxSampleRate[j][7:0]  <= udp_rx_data;
+						 (j*6) + 17 : RxADC[j] <= udp_rx_data; 
+						 (j*6) + 18 : RxSampleRate[j][15:8] <= udp_rx_data;
+						 (j*6) + 19 : RxSampleRate[j][7:0]  <= udp_rx_data;
+						 j + 1363: SyncRx[j] <= udp_rx_data; 
 						endcase
 					end
-
-					for (l = 0; l < NR ; l++)
-					begin 						
-						case (byte_number)
-					  l + 1363: SyncRx[l]  			<= udp_rx_data; 
-						endcase
-					end
-	
 
 				case (byte_number)
 					 1441: Rx_data_ready <= 1'b1;
@@ -203,6 +193,6 @@ begin
 end	
 
 // inhibit HW_reset if Ethernet data stops 
-assign HW_reset = (byte_number > 4  && udp_rx_active);	
+assign HW_reset = (byte_number > 11'd4  && udp_rx_active);	
 			
 endmodule			

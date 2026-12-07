@@ -88,8 +88,8 @@ module High_Priority_CC
 				output reg [31:0]Tx0_frequency,
 				output reg [31:0]Alex_data,
 				output reg  [7:0]drive_level,
-				output reg  [4:0]Attenuator0,
-				output reg  [4:0]Attenuator1,
+				output [4:0]Attenuator0,
+				output [4:0]Attenuator1,
 				output reg  [7:0]Open_Collector,
 				output reg  [7:0]User_Outputs,
 				output reg  [7:0]Mercury_Attenuator,				
@@ -104,107 +104,66 @@ localparam
 				IDLE = 1'd0,
 				PROCESS = 1'd1;
 			
-reg [31:0] CC_sequence_number;
+//reg [31:0] CC_sequence_number;
 reg [10:0] byte_number;
 reg state;
 
 
-reg [31:0]temp_Rx_frequency0;
-reg [31:0]temp_Rx_frequency1;
-reg [31:0]temp_Rx_frequency2;
-reg [31:0]temp_Rx_frequency3;
-reg [31:0]temp_Rx_frequency4;
-reg [31:0]temp_Rx_frequency5;
-reg [31:0]temp_Rx_frequency6;
-reg [31:0]temp_Rx_frequency7;
-
+reg [31:0]temp_Rx_frequency[0:NR-1];
 reg [31:0]temp_Alex_data;
 
-reg [$clog2(NR):0] j,k;
+// per NR number
+genvar i;
+generate
+for (i=0; i<NR; i=i+1) begin : rxloop
+	always @(posedge clock)
+	begin
+		if (udp_rx_active && to_port == port)	// look for to_port = 1027
+			case (state)
+				PROCESS:
+				case (byte_number)
+						i*4 + 9:	temp_Rx_frequency [i][31:24] <= udp_rx_data; 
+						i*4 + 10:	temp_Rx_frequency [i][23:16] <= udp_rx_data;
+						i*4 + 11:	temp_Rx_frequency [i][15:8]  <= udp_rx_data;
+						i*4 + 12:	temp_Rx_frequency [i][7:0]   <= udp_rx_data;
+						350:		Rx_frequency[i] <= temp_Rx_frequency[i];
+		    		endcase
+	    		endcase
+	end
+end
+endgenerate
 
-	
 always @(posedge clock)
 begin
   if(HW_timeout) run <= 1'b0; 							// reset run if HW timeout 
   
   if (udp_rx_active && to_port == port)				// look for to_port = 1027
     case (state)
-      IDLE:	
-				begin
+		IDLE:
+			begin
 				byte_number <= 11'd1;
 				Alex_data_ready <= 1'b0;
-				CC_sequence_number <= {CC_sequence_number[31-8:0], udp_rx_data};  //save MSB of sequence number
+				//CC_sequence_number <= {CC_sequence_number[31-8:0], udp_rx_data};  //save MSB of sequence number
 				state <= PROCESS;
-				end 
-			
+			end 
+
 		PROCESS:
 			begin
 				case (byte_number) 	//save balance of sequence number
 				  1,2,3: begin
 							Alex_data_ready <= 1'b0;
 						//	HW_reset <= 1'b1;						
-							CC_sequence_number <= {CC_sequence_number[31-8:0], udp_rx_data};
+						//	CC_sequence_number <= {CC_sequence_number[31-8:0], udp_rx_data};
 							end
-				      4: begin 
+						4: begin 
 							run <= udp_rx_data[0];
 							PC_PTT <= udp_rx_data[1];
-							end
+						   end
 						5: begin
 							CWX  <= udp_rx_data[0];
 							Dot  <= udp_rx_data[1]; 
 							Dash <= udp_rx_data[2]; 
 						   end
-				//	endcase
-
-//					for (k = 0, j = 0; j < NR ; k = k + 4, j = j + 1)
-//					begin 
-//						
-//						case (byte_number)
-//						 k + 9  : Rx_frequency[j] [31:24] <= udp_rx_data; 
-//						 k + 10 : Rx_frequency[j] [23:16] <= udp_rx_data;
-//						 k + 11 : Rx_frequency[j] [15:8]  <= udp_rx_data;
-//						 k + 12 : Rx_frequency[j] [7:0]   <= udp_rx_data;
-//						endcase
-//
-//					end
-
-				//		case (byte_number)	
-				
-							9: temp_Rx_frequency0 [31:24] <= udp_rx_data; 
-						  10: temp_Rx_frequency0 [23:16] <= udp_rx_data;
-						  11: temp_Rx_frequency0 [15:8]  <= udp_rx_data;
-						  12: temp_Rx_frequency0 [7:0]   <= udp_rx_data; 
-
-						  13: temp_Rx_frequency1 [31:24] <= udp_rx_data; 
-						  14: temp_Rx_frequency1 [23:16] <= udp_rx_data;
-						  15: temp_Rx_frequency1 [15:8]  <= udp_rx_data;
-						  16: temp_Rx_frequency1 [7:0]   <= udp_rx_data; 
-						  
-						  17: temp_Rx_frequency2 [31:24] <= udp_rx_data; 					  
-						  18: temp_Rx_frequency2 [23:16] <= udp_rx_data;
-						  19: temp_Rx_frequency2 [15:8]  <= udp_rx_data;
-						  20: temp_Rx_frequency2 [7:0]   <= udp_rx_data; 				  
-
-						  21: temp_Rx_frequency3 [31:24] <= udp_rx_data; 
-						  22: temp_Rx_frequency3 [23:16] <= udp_rx_data;
-						  23: temp_Rx_frequency3 [15:8]  <= udp_rx_data;
-						  24: temp_Rx_frequency3 [7:0]   <= udp_rx_data; 
-/*
-						  25: temp_Rx_frequency4 [31:24] <= udp_rx_data; 
-						  26: temp_Rx_frequency4 [23:16] <= udp_rx_data;
-						  27: temp_Rx_frequency4 [15:8]  <= udp_rx_data;
-						  28: temp_Rx_frequency4 [7:0]   <= udp_rx_data; 
-	
-						  29: temp_Rx_frequency5 [31:24] <= udp_rx_data; 
-						  30: temp_Rx_frequency5 [23:16] <= udp_rx_data;
-						  31: temp_Rx_frequency5 [15:8]  <= udp_rx_data;
-						  32: temp_Rx_frequency5 [7:0]   <= udp_rx_data; 	
-
-						  33: temp_Rx_frequency6 [31:24] <= udp_rx_data; 
-						  34: temp_Rx_frequency6 [23:16] <= udp_rx_data;
-						  35: temp_Rx_frequency6 [15:8]  <= udp_rx_data;
-						  36: temp_Rx_frequency6 [7:0]   <= udp_rx_data; 						  
-*/
 
 						 329:	Tx0_frequency [31:24]  <= udp_rx_data;
 						 330:	Tx0_frequency [23:16]  <= udp_rx_data;					
@@ -212,19 +171,7 @@ begin
 						 332:	Tx0_frequency [7:0]    <= udp_rx_data;	
 
 						 345: drive_level <= udp_rx_data;
-						 
-						 350: begin
-								Rx_frequency[0] <= temp_Rx_frequency0;
-								Rx_frequency[1] <= temp_Rx_frequency1;
-								Rx_frequency[2] <= temp_Rx_frequency2;					
-								Rx_frequency[3] <= temp_Rx_frequency3;		
-/*
-								Rx_frequency[4] <= temp_Rx_frequency4;
-								Rx_frequency[5] <= temp_Rx_frequency5;
-								Rx_frequency[6] <= temp_Rx_frequency6;
-*/
-								end
-		
+
 						1401:	Open_Collector 		  <=  udp_rx_data;
 						1402:	User_Outputs 			  <=  udp_rx_data;
 						1403:	Mercury_Attenuator     <=  udp_rx_data;	

@@ -47,6 +47,7 @@ module sdr_send(
 	input [31:0] sequence_number,		// sequence number to send when programming and requesting more data.	
    input [15:0]samples_per_frame[0:NR-1],	
 	input [15:0]tx_length[0:NR-1],		// length of the UDP packet, varies with number of sync or mux receivers.
+        input [15:0] checksum,
 	input [7:0] Wideband_packets_per_frame,  // 
 	output reg udp_tx_request,
 	output [7:0] udp_tx_data,
@@ -106,7 +107,6 @@ reg [7:0] tx_data;
 reg [63:0] time_stamp = 0;
 reg [15:0] bits_per_sample = 16'd24;
 reg [15:0] samples_frame;
-wire [15:0] UDP_lenght[0:NR-1];
 
 // response payload followed by 50 x 0x01
 reg [RES_H_BIT:0] response_tx_bits; // new protocol
@@ -119,13 +119,14 @@ reg [15:0] byte_no = 16'd0;
 reg [9:0] state = 0;
 reg [7:0] port_index = 8'd0;
 reg send_response = 0;
-//reg [$clog2(NR):0]i,j,k;
-integer i,j;
+integer i;
 
 reg [28:0] stuck_cnt = 29'd0;
 wire [7:0] number_Rx = NR;
 wire [31:0] clock_frequency = master_clock;
 
+//reg [25:0] epoch_min;
+//datetime datetime_inst(.epoch_min (epoch_min));
 
 always @(posedge tx_clock) 
   begin
@@ -152,7 +153,7 @@ always @(posedge tx_clock)
 				
 				// *** NOTE: can reply to Discovery if already running *****	
 				if (discovery) begin
-					response_tx_bits <= {32'd0, (8'd02 + {7'b0,run}), local_mac, board_type, protocol_version, code_version,  48'd0, number_Rx, 8'd1}; 	// sequence number set to zero for future use
+					response_tx_bits <= {32'd0, (8'd02 + {7'b0,run}), local_mac, board_type, protocol_version, code_version, 48'd0, number_Rx, 8'd1}; 	// sequence number set to zero for future use
 					state <= response;			// **** change HEADER_LENGTH when making changes here ****
 				end 
 				
@@ -162,7 +163,7 @@ always @(posedge tx_clock)
 				end 
 				
 				else if (send_more) begin
-					response_tx_bits <= {sequence_number, 8'd04, local_mac, code_version, board_type, 72'd0}; 
+					response_tx_bits <= {sequence_number, 8'd04, local_mac, code_version, board_type, checksum, 56'd0}; 
 					state <= response;
 				end 
 						
