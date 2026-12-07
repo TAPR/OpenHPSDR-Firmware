@@ -138,13 +138,18 @@ begin
       bit_cnt <= bit_cnt - 1'b1;
       TLV <= 4'd1;    						// go round again
     end
+    begin 
+    prev_boost <= boost; 	   			// save the current boost setting 
+    prev_line <= line;		   			// save the current line in setting
+	 prev_line_in_gain <= line_in_gain; // save the current line-in gain setting
+    end 
   end
 
   4'd5:
   begin
     if (load == 7) begin					// stop when all data sent, and wait for boost to change
 		nCS <= 1'b1;        					// set CS high               
-		  if (latch_TLV_data != TLV_data) begin  // has settings changed?
+		  if (boost != prev_boost || line != prev_line || line_in_gain != prev_line_in_gain) begin  // has boost or line in or line-in gain changed?
 			load <= 0;
 			TLV <= 4'd0;
 		  end
