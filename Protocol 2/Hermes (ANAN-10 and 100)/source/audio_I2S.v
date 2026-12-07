@@ -23,28 +23,27 @@
 
 /*
 
-		LRCLK    ---------------+													   +-----------------------------------------+
-										|													   |														|
-										+-----------------------------------------+														+-----
 
-		BCLK      --+  +--+  +--+  +--+  +--+  +--+  +--+  +--+  +--+  +--+  +--+  +--+  +--+  +--+  +--+  +--+  +--+  +--+
-					   |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |
-					   +--+  +--+  +--+  +--+  +--+  +  +  +--+  +--+  +  +  +--+  +--+  +--+  +  +  +--+  +--+  +  +  +--+  +--
+      LRCLK    ---------------+                                         +-----------------------------------------+
+                              |                                         |                                         |
+                              +-----------------------------------------+                                         +-----
 
-		DIN       --------------------+-----+-----+-- --+-----+-----+ --    ----+-----+-- --+-----+-----+-----+------
-		(data bit)							| 31  | 30  |  // |  17 |  16 |  15 //    | 15  | 14  |     |  1  |  0  |
-					 --------------------+-----+-----+-- --+-----+-----+ --    ----+-----+-----+-- --+-----+-----+------
-												<-----------  left channel ---------------><----------- right channel --------------> 
-												
-								+-----+																										+-----+
-								|	   |																										|     |
-		get_data	---------+		+-----------------------------------------------------------------------------+	   +-----------------  				
-												
-												
-												
-		TLV320 is in slave, I2S mode.
-		
-		NOTE:  BCLK in PLL_IF is set at 180 degrees so that LRCLK changes on negative edge to comply with I2S format 					 
+      BCLK      --+  +--+  +--+  +--+  +--+  +--+  +--+  +--+  +--+  +--+  +--+  +--+  +--+  +--+  +--+  +--+  +--+  +--+
+                  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |
+                  +--+  +--+  +--+  +--+  +--+  +  +  +--+  +--+  +  +  +--+  +--+  +--+  +  +  +--+  +--+  +  +  +--+  +--
+
+      DIN       --------------------+-----+-----+-- --+-----+-----+ --    ----+-----+-- --+-----+-----+-----+------
+      (data bit)                    | 31  | 30  |  // |  17 |  16 |  15 //    | 15  | 14  |     |  1  |  0  |
+                --------------------+-----+-----+-- --+-----+-----+ --    ----+-----+-----+-- --+-----+-----+------
+                                    <-----------  left channel ---------------><----------- right channel --------------> 
+                                    
+                        +-----+                                                                             +-----+
+                        |     |                                                                             |     |
+      get_data ---------+     +-----------------------------------------------------------------------------+     +-----------------            
+
+      TLV320 is in slave, I2S mode.
+
+      NOTE:  BCLK in PLL_IF is set at 180 degrees so that LRCLK changes on negative edge to comply with I2S format 					 
 					 
 */
 
@@ -65,14 +64,14 @@ reg [31:0] data_in_tmp;
 reg [4:0] state;
 reg [4:0] data_count;
 reg [15:0] ramp_count;
-reg [1:0] ramp_dir = 0; // 0=stay_quiet 1=stay_even 2=ramp up 3=ramp down
+reg [1:0] ramp_dir = 0; // 0=stay_down 1=stay_up 2=ramp_up 3=ramp_down
 reg holdoff;
 reg shift = 0;
 
+// (N1GP) below is an attempt to prevent pops/clicks occurring as a result of
+// the audio fifo temporarily going empty, ramps are ~ 5.33ms
 always @ (posedge LRCLK)
 begin 
-	// below is an attempt to prevent pops/clicks occurring as a result of
-	// the audio fifo temporarily going empty, ramps are ~ 5.33ms
 	if (!run) begin
 		ramp_dir <= 2'd0;
 		ramp_count <= 15'd0;

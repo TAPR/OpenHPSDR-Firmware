@@ -38,6 +38,7 @@ set_global_assignment -name MAX_CORE_JUNCTION_TEMP 85
 set_global_assignment -name DEVICE_FILTER_PACKAGE "ANY QFP"
 set_global_assignment -name DEVICE_FILTER_PIN_COUNT 240
 set_global_assignment -name USE_CONFIGURATION_DEVICE ON
+set_global_assignment -name SEED 5
 set_instance_assignment -name CLOCK_SETTINGS IFCLK -to IFCLK
 set_instance_assignment -name CLOCK_SETTINGS CMCLK -to CMCLK
 set_instance_assignment -name CLOCK_SETTINGS CBCLK -to CBCLK
@@ -48,7 +49,7 @@ set_instance_assignment -name CLOCK_SETTINGS OSC_10MHz -to OSC_10MHZ
 set_global_assignment -name FORCE_CONFIGURATION_VCCIO ON
 set_global_assignment -name RESERVE_ALL_UNUSED_PINS_WEAK_PULLUP "AS INPUT TRI-STATED"
 set_global_assignment -name ALLOW_POWER_UP_DONT_CARE OFF
-set_global_assignment -name POWER_PRESET_COOLING_SOLUTION "23 MM HEAT SINK WITH 200 LFPM AIRFLOW"
+set_global_assignment -name POWER_PRESET_COOLING_SOLUTION "15 MM HEAT SINK WITH STILL AIR"
 set_global_assignment -name POWER_BOARD_THERMAL_MODEL "NONE (CONSERVATIVE)"
 set_global_assignment -name PARTITION_FITTER_PRESERVATION_LEVEL PLACEMENT_AND_ROUTING -section_id Top
 set_global_assignment -name STRATIX_DEVICE_IO_STANDARD "3.3-V LVTTL"
@@ -178,7 +179,7 @@ set_global_assignment -name SEARCH_PATH Documents/Hermes/Hermes_v1.8/ -tag from_
 set_global_assignment -name SEARCH_PATH Hermes_v1.9/ -tag from_archive
 set_global_assignment -name SYNTH_TIMING_DRIVEN_SYNTHESIS ON
 set_global_assignment -name ADV_NETLIST_OPT_SYNTH_WYSIWYG_REMAP ON
-set_global_assignment -name FITTER_EFFORT "STANDARD FIT"
+set_global_assignment -name FITTER_EFFORT "AUTO FIT"
 set_global_assignment -name ROUTER_TIMING_OPTIMIZATION_LEVEL MAXIMUM
 set_global_assignment -name OPTIMIZE_MULTI_CORNER_TIMING ON
 set_global_assignment -name TIMEQUEST_MULTICORNER_ANALYSIS ON
@@ -193,9 +194,8 @@ set_global_assignment -name PHYSICAL_SYNTHESIS_REGISTER_RETIMING ON
 set_global_assignment -name ROUTER_LCELL_INSERTION_AND_LOGIC_DUPLICATION AUTO
 set_global_assignment -name MUX_RESTRUCTURE AUTO
 set_global_assignment -name STATE_MACHINE_PROCESSING "USER-ENCODED"
-set_global_assignment -name SEARCH_PATH "100% timing met_v4.7/" -tag from_archive
 set_global_assignment -name SEARCH_PATH Polyphase_FIR/ -tag from_archive
-set_global_assignment -name SMART_RECOMPILE ON
+set_global_assignment -name SMART_RECOMPILE OFF
 set_global_assignment -name NUM_PARALLEL_PROCESSORS ALL
 set_global_assignment -name AUTO_MERGE_PLLS OFF
 set_global_assignment -name SEARCH_PATH Ethernet/ -tag from_archive
@@ -213,9 +213,6 @@ set_instance_assignment -name GLOBAL_SIGNAL "GLOBAL CLOCK" -to PHY_TX_CLOCK
 set_global_assignment -name MISC_FILE Hermes.dpf
 set_global_assignment -name VERILOG_FILE Rx_fifo_ctrl0.v
 set_global_assignment -name VERILOG_FILE Polyphase_FIR/firx2r2.v
-set_global_assignment -name VERILOG_FILE Polyphase_FIR/firromH.v
-set_global_assignment -name QIP_FILE Polyphase_FIR/firromH.qip
-set_global_assignment -name VERILOG_FILE Polyphase_FIR/firram48.v
 set_global_assignment -name QIP_FILE Polyphase_FIR/firram48.qip
 set_global_assignment -name VERILOG_FILE Polyphase_FIR/CicInterpM5.v
 set_global_assignment -name SDC_FILE Hermes.sdc
@@ -241,7 +238,6 @@ set_global_assignment -name VERILOG_FILE audio_I2S.v
 set_global_assignment -name VHDL_FILE Tx1_IQ_fifo.vhd
 set_global_assignment -name VERILOG_FILE Ethernet/udp_send.v
 set_global_assignment -name VERILOG_FILE Ethernet/udp_recv.v
-set_global_assignment -name VERILOG_FILE Ethernet/sync.v
 set_global_assignment -name VERILOG_FILE Ethernet/sdr_send.v
 set_global_assignment -name VERILOG_FILE Ethernet/sdr_receive.v
 set_global_assignment -name VERILOG_FILE Ethernet/Rx_fifo.v
@@ -267,6 +263,7 @@ set_global_assignment -name VERILOG_FILE sidetone.v
 set_global_assignment -name VERILOG_FILE profile_ROM.v
 set_global_assignment -name VERILOG_FILE profile.v
 set_global_assignment -name VERILOG_FILE Multiply2.v
+set_global_assignment -name VERILOG_FILE Mux_clear.v
 set_global_assignment -name VERILOG_FILE iambic.v
 set_global_assignment -name VERILOG_FILE receiver2.v
 set_global_assignment -name VERILOG_FILE sp_rcv_ctrl.v
@@ -279,7 +276,7 @@ set_global_assignment -name VERILOG_FILE EPCS_fifo.v
 set_global_assignment -name VERILOG_FILE Apollo.v
 set_global_assignment -name VERILOG_FILE C10_PLL.v
 set_global_assignment -name VERILOG_FILE C122_PLL.v
-set_global_assignment -name VERILOG_FILE cdc_mcp.v
+set_global_assignment -name VERILOG_FILE cdc_mcp_3stage.v
 set_global_assignment -name VERILOG_FILE cdc_sync.v
 set_global_assignment -name VERILOG_FILE cic.v
 set_global_assignment -name VERILOG_FILE cordic.v
@@ -290,7 +287,14 @@ set_global_assignment -name VERILOG_FILE Hermes_ADC.v
 set_global_assignment -name VERILOG_FILE pulsegen.v
 set_global_assignment -name VERILOG_FILE SPI.v
 set_global_assignment -name VERILOG_FILE TLV320_SPI.v
+set_global_assignment -name VERILOG_FILE sync.v
 set_global_assignment -name QIP_FILE PLL_IF.qip
 set_global_assignment -name QIP_FILE SP_fifo.qip
 set_global_assignment -name QIP_FILE tx_pll.qip
+set_global_assignment -name QIP_FILE adc_mag_fifo.qip
+set_location_assignment PLL_1 -to "network:network_inst|rgmii_send:rgmii_send_inst|tx_pll:tx_pll_inst|altpll:altpll_component"
+
+
+
+
 set_instance_assignment -name PARTITION_HIERARCHY root_partition -to | -section_id Top
