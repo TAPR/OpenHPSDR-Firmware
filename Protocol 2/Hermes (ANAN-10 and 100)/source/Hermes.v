@@ -177,7 +177,10 @@
 			   QSK much improved.
 			 - Added latching of data in initial states of SPI, TLV320_SPI, and Attenuator
 			 - Added _122_90 to the ADC timing
-			 - Changed FW version number to v1.6
+			 - Changed FW version number to v10.6
+
+2019	Apr 15 - (N1GP) Fixed Mic Boost (and other) issues in TLV320_SPI
+			 - Changed FW version number to v10.7
 					
 					
 					You can get rid of the annoying critical warnings on the Data[1]/ASDO, FLASH_nCE/nCSO, DCLK and Data[0] pins by going into the <Device and Pin Options> 
@@ -329,7 +332,7 @@ parameter M_TPD   = 4;
 parameter IF_TPD  = 2;
 
 localparam board_type = 8'h01;		  	// 00 for Metis, 01 for Hermes, 02 for ANAN-10E, 03 for Angelia, and 05 for Orion
-parameter  Angelia_version = 8'd106;	// FPGA code version
+parameter  Hermes_version = 8'd107;	// FPGA code version
 parameter  protocol_version = 8'd38;	// openHPSDR protocol version implemented
 
 //--------------------------------------------------------------
@@ -553,7 +556,7 @@ sdr_send #(board_type, NR, master_clock, protocol_version) sdr_send_inst(
 	.sp_data_ready(sp_data_ready),
 	.sp_fifo_rddata(sp_fifo_rddata),		// **** why the odd name - use spectrum_data ?
 	.local_mac(local_mac),
-	.code_version(Angelia_version),
+	.code_version(Hermes_version),
 	.Rx_data(Rx_data),						// Rx I&Q data to send to PHY
 	.udp_tx_enable(udp_tx_enable),
 	.erase_done(erase_done | erase),    // send ACK when erase command received and when erase complete
