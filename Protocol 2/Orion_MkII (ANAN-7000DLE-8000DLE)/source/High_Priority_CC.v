@@ -81,7 +81,8 @@ module High_Priority_CC
 				input udp_rx_active,
 				input [7:0] udp_rx_data,
 				input HW_timeout,
-			   output reg run,
+				input [15:0] High_Priority_from_PC_port,
+				output reg run,
 				output reg PC_PTT,
 				output reg CWX,
 				output reg Dot,
@@ -89,6 +90,7 @@ module High_Priority_CC
 				output reg [31:0]Rx_frequency[0:NR-1] /* ramstyle = "logic" */,		
 				output reg [31:0]Tx0_frequency,
 				output reg [47:0]Alex_data,
+				output reg [15:0]Alex_Tx_data,
 				output reg  [7:0]drive_level,
 				output reg  [4:0]Attenuator0,
 				output reg  [4:0]Attenuator1,
@@ -97,24 +99,25 @@ module High_Priority_CC
 				output reg  [7:0]Mercury_Attenuator,				
 				output reg Alex_data_ready,
 				output  HW_reset,
+				output reg [31:0]sequence_errors,
 				output reg  [7:0]DLE_outputs  // XVTR_enable & IO1 output
-				
 			);
 			
-parameter port = 16'd1027;	
 parameter NR;
 
 localparam 
 				IDLE = 1'd0,
 				PROCESS = 1'd1;
 			
-//reg [31:0] CC_sequence_number;
+reg [31:0] sequence_number;
+reg [31:0] last_sequence_number;
 reg [10:0] byte_number;
 reg state;
 
 
 reg [31:0]temp_Rx_frequency[0:NR-1];
 reg [47:0]temp_Alex_data;
+reg [15:0]temp_Alex_Tx_data;
 
 // per NR number
 genvar i;
@@ -122,7 +125,7 @@ generate
 for (i=0; i<NR; i=i+1) begin : rxloop
 	always @(posedge clock)
 	begin
-		if (udp_rx_active && to_port == port)	// look for to_port = 1027
+		if (udp_rx_active && to_port == High_Priority_from_PC_port)	// default port is 1027
 			case (state)
 				PROCESS:
 				case (byte_number)
@@ -139,29 +142,42 @@ endgenerate
 
 always @(posedge clock)
 begin
-  if(HW_timeout) run <= 1'b0; 							// reset run if HW timeout 
-  
-  if (udp_rx_active && to_port == port)				// look for to_port = 1027
+  if (!run)
+	sequence_errors <= 32'd0;
+
+  if(HW_timeout)
+	begin
+	   run <= 1'b0;		// reset run if HW timeout
+	   PC_PTT <= 1'b0;
+	end
+
+  else if (udp_rx_active && to_port == High_Priority_from_PC_port)	// default port is 1027
     case (state)
 		IDLE:
 			begin
 				byte_number <= 11'd1;
 				Alex_data_ready <= 1'b0;
-				//CC_sequence_number <= {CC_sequence_number[31-8:0], udp_rx_data};  //save MSB of sequence number
+				sequence_number[31:24] <= udp_rx_data;  //save MSB of sequence number
 				state <= PROCESS;
 			end 
 
 		PROCESS:
 			begin
 				case (byte_number) 	//save balance of sequence number
-				  1,2,3: begin
+						1: begin 
+							sequence_number[23:16] <= udp_rx_data;
 							Alex_data_ready <= 1'b0;
 						//	HW_reset <= 1'b1;						
-						//	CC_sequence_number <= {CC_sequence_number[31-8:0], udp_rx_data};
-							end
+						   end
+						2: 	sequence_number[15:8] <= udp_rx_data;
+						3: 	sequence_number[7:0] <= udp_rx_data;
 						4: begin 
 							run <= udp_rx_data[0];
-							PC_PTT <= udp_rx_data[1];
+							PC_PTT <= udp_rx_data[1]; //PTT0
+							// 2-4 = PTT1-PTT3
+							if (sequence_number != last_sequence_number + 1'b1)
+								sequence_errors <= sequence_errors + 1'b1;
+							last_sequence_number <= sequence_number;
 						   end
 						5: begin
 							CWX  <= udp_rx_data[0];
@@ -182,6 +198,9 @@ begin
 						1403:	Mercury_Attenuator     <=  udp_rx_data;	
 						
 						// parse the Alex data bytes into temp_Alex_data
+						// NOTE: Tx filters data is on top 16 bits for ANAN-7000-8000
+						1428: temp_Alex_Tx_data [15:8]	<= udp_rx_data; // Tx filters data high byte with Tx ANT selection
+						1429: temp_Alex_Tx_data [7:0]	<= udp_rx_data; // Tx filters data low byte with Tx ANT selection
 						1430: temp_Alex_data [31:24]	<= udp_rx_data; // Rx1 filters high byte
 						1431: temp_Alex_data [23:16]	<= udp_rx_data; // Rx1 filters low byte
 						1432:	temp_Alex_data [47:40]  <= udp_rx_data; // Tx filters data high byte
@@ -189,7 +208,10 @@ begin
 						1434:	temp_Alex_data [15:8]   <= udp_rx_data; // Rx0 filters data high byte
 						1435:	temp_Alex_data [7:0]    <= udp_rx_data; // Rx0 filters data low byte	
 		
-						1437:	Alex_data <= temp_Alex_data;
+						1437: begin
+									Alex_data <= temp_Alex_data;
+									Alex_Tx_data <= temp_Alex_Tx_data;
+								end 
 		
 						1442: begin 
 									Attenuator1 <= udp_rx_data[4:0];
@@ -206,7 +228,6 @@ begin
 		  
 				byte_number <= byte_number + 11'd1;
 			end
-		default: state <= IDLE;
 		endcase 
 	else state <= IDLE;	
 

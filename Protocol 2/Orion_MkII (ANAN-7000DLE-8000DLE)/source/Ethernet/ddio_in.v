@@ -95,10 +95,10 @@ endmodule
 // Retrieval info: CONNECT: @inclock 0 0 0 0 inclock 0 0 0 0
 // Retrieval info: GEN_FILE: TYPE_NORMAL ddio_in.v TRUE FALSE
 // Retrieval info: GEN_FILE: TYPE_NORMAL ddio_in.qip TRUE FALSE
-// Retrieval info: GEN_FILE: TYPE_NORMAL ddio_in.bsf FALSE TRUE
+// Retrieval info: GEN_FILE: TYPE_NORMAL ddio_in.bsf TRUE TRUE
 // Retrieval info: GEN_FILE: TYPE_NORMAL ddio_in_inst.v FALSE TRUE
 // Retrieval info: GEN_FILE: TYPE_NORMAL ddio_in_bb.v FALSE TRUE
-// Retrieval info: GEN_FILE: TYPE_NORMAL ddio_in.inc FALSE TRUE
-// Retrieval info: GEN_FILE: TYPE_NORMAL ddio_in.cmp FALSE TRUE
+// Retrieval info: GEN_FILE: TYPE_NORMAL ddio_in.inc TRUE TRUE
+// Retrieval info: GEN_FILE: TYPE_NORMAL ddio_in.cmp TRUE TRUE
 // Retrieval info: GEN_FILE: TYPE_NORMAL ddio_in.ppf TRUE FALSE
 // Retrieval info: LIB_FILE: altera_mf

@@ -29,13 +29,13 @@ module network (
 
 	//input
 	input udp_tx_request,
+	input disc_run_enable,
 	input [15:0] udp_tx_length, 
 	input [7:0] udp_tx_data,
-	input speed,
 	input set_ip,
 	input [31:0] assign_ip,
-	input [7:0] port_ID,
-  input run,
+	input [15:0] sdr_send_port,
+	input run,
 	
 	//output
 	output rx_clock,
@@ -48,17 +48,15 @@ module network (
 	output broadcast,
 	output IP_write_done,
 	output [15:0]to_port,
+	output is_9031,
 	output dst_unreachable,
 
-
   //status output
-  output speed_1Gbit,
   output network_state,  
   output [7:0] network_status,
   output static_ip_assigned,
   output dhcp_timeout,
   output dhcp_success,
-  output dhcp_failed,
   output icmp_rx_enable,  // *** test for ping bug
 
   //hardware pins
@@ -79,10 +77,8 @@ module network (
   output SCK,                  
   output SI,                   
   input  SO,                   
-  output CS,
-
-  input MODE2
-  );
+  output CS
+);
 
 wire [31:0] static_ip;
 wire eeprom_ready;
@@ -121,14 +117,13 @@ localparam
   
 
 // Set Tx_reset (no sdr send) if network_state is True
-assign network_state = reg_network_state;   // network_state is low when we have an IP address 
-reg reg_network_state = 1'b1;					  // this is used in network.v to hold code in reset when high
+assign network_state = reg_network_state;   // network_state is high when we have an IP address 
+reg reg_network_state = 1'b0;	  // this is used in network.v to hold code in reset when low
 reg [3:0] state = ST_START;
 reg [21:0] dhcp_timer;
 reg dhcp_tx_enable;
 reg [17:0] dhcp_renew_timer;  // holds number of seconds before DHCP IP address must be renewed
 reg [3:0] dhcp_seconds_timer;   // number of seconds since the DHCP request started
-
 
 //reset all child modules
 wire rx_reset, tx_reset;
@@ -139,7 +134,7 @@ always @(negedge clock_2_5MHz)
   //if connection lost, wait until reconnects
   if ((state > ST_PHY_CONNECT) && !phy_connected) 
   begin
-    reg_network_state <= 1'b1;	
+    reg_network_state <= 1'b0;	
     state <= ST_PHY_CONNECT;
   end
     
@@ -206,7 +201,7 @@ always @(negedge clock_2_5MHz)
         local_ip <= ip_accept;
         dhcp_timer <= 22'd2_500_000;    // reset dhcp timers for next Renewal
         dhcp_seconds_timer <= 4'd0;
-        reg_network_state <= 1'b0;    // Let network code know we have a valid IP address so can run when needed.
+        reg_network_state <= 1'b1;    // Let network code know we have a valid IP address so can run when needed.
         if (lease == 32'd0)
           dhcp_renew_timer <= 43_200;  // use 43,200 seconds (12 hours) if no lease time set
         else
@@ -242,10 +237,10 @@ always @(negedge clock_2_5MHz)
     // static ,DHCP or APIPA ip address obtained
     ST_RUNNING: begin
       dhcp_enable <= 1'b0;          // disable dhcp receive
-      reg_network_state <= 1'b0;    // let network.v know we have a valid IP address
+      reg_network_state <= 1'b1;    // let network.v know we have a valid IP address
     end
 
-    // NOTE: reg_network_state is not set here so we can send DHCP packets whilst waiting for DHCP renewal.
+    // NOTE: reg_network_state is not unset here so we can send DHCP packets whilst waiting for DHCP renewal.
 
     ST_DHCP_RENEW_WAIT: begin // Wait until the DHCP lease expires
       dhcp_enable <= 1'b0;        // disable dhcp receive
@@ -323,8 +318,8 @@ eeprom eeprom_inst(
 phy_cfg phy_cfg_inst(
   .clock(clock_2_5MHz),  
   .init_request(state == ST_PHY_INIT),  
-  .allow_1Gbit(MODE2),  
   .speed(phy_speed),
+  .is_9031(is_9031),
   .duplex(phy_duplex),
   .mdio_pin(PHY_MDIO),
   .mdc_pin(PHY_MDC)  
@@ -356,11 +351,14 @@ wire [7:0]  udp_data;
 wire [15:0] udp_length;
 wire [15:0] destination_port;
 wire [31:0] to_ip;
+wire to_ip_is_me;
 
 
 //rgmii_recv out
-wire rgmii_rx_active;  
-wire [7:0] rx_data;
+wire          rgmii_rx_active_pipe;
+wire [7:0]    rx_data_pipe;
+reg           rgmii_rx_active;
+reg [7:0]     rx_data;
 
 //mac_recv in
 wire mac_rx_enable = rgmii_rx_active;
@@ -389,7 +387,7 @@ wire [7:0] arp_tx_data;
 wire [47:0] arp_destination_mac;
 
 // icmp in
-assign  icmp_rx_enable = ip_rx_active && rx_is_icmp;
+assign  icmp_rx_enable = ip_rx_active && rx_is_icmp && to_ip_is_me;
 wire icmp_tx_enable = tx_start && tx_is_icmp;
 //icmp out
 wire icmp_tx_request;
@@ -407,7 +405,9 @@ reg [47:0] run_destination_mac;
 wire ip_tx_enable = icmp_tx_active || udp_tx_active;
 wire [7:0] ip_tx_data_in = tx_is_icmp? icmp_data : udp_data;
 wire [15:0] ip_tx_length = tx_is_icmp? icmp_length : udp_length;
-wire [31:0] destination_ip = tx_is_icmp? icmp_destination_ip : (tx_is_dhcp ? dhcp_destination_ip : run_destination_ip); //udp_destination_ip_sync);
+wire [31:0] destination_ip = disc_run_enable ? disc_destination_ip :
+  (tx_is_icmp ? icmp_destination_ip :
+    (tx_is_dhcp ? dhcp_destination_ip : run_destination_ip));
 
 //ip_send out
 wire [7:0] ip_tx_data;
@@ -416,9 +416,11 @@ wire ip_tx_active;
 //mac_send in
 wire mac_tx_enable = arp_tx_active || ip_tx_active;
 wire [7:0] mac_tx_data_in = tx_is_arp? arp_tx_data : ip_tx_data;
-wire [47:0] destination_mac = tx_is_arp  ? arp_destination_mac  :
-     tx_is_icmp ? icmp_destination_mac :
-     tx_is_dhcp ? dhcp_destination_mac : run_destination_mac; //udp_destination_mac_sync;
+wire [47:0] destination_mac = disc_run_enable ? disc_destination_mac :
+  (tx_is_arp ? arp_destination_mac :
+    (tx_is_icmp ? icmp_destination_mac :
+      (tx_is_dhcp ? dhcp_destination_mac : run_destination_mac)));
+
 //mac_send out
 wire [7:0] mac_tx_data;
 wire mac_tx_active;
@@ -427,28 +429,25 @@ wire mac_tx_active;
 wire [7:0] rgmii_tx_data_in = mac_tx_data;
 wire rgmii_tx_enable = mac_tx_active;
 
+reg  [7:0]  rgmii_tx_data_in_pipe;
+reg         rgmii_tx_enable_pipe = 1'b0;
+
+
+
 //rgmii_send out
 wire        rgmii_tx_active;
 
 //dhcp
 wire [15:0]dhcp_udp_tx_length        = tx_is_dhcp ? dhcp_tx_length        : udp_tx_length;
 wire [7:0] dhcp_udp_tx_data          = tx_is_dhcp ? dhcp_tx_data          : udp_tx_data;
-wire [15:0]local_port                   = tx_is_dhcp ? 16'd68                  : 16'd1024;
+wire [15:0]local_port                = tx_is_dhcp ? 16'd68                : sdr_send_port;
 
-
-
-// Hold destination port once run is set
-always @(posedge tx_clock)
-  if (!run) begin
-    run_destination_port <= udp_destination_port_sync;
-    run_destination_ip <= udp_destination_ip_sync;
-    run_destination_mac <= udp_destination_mac_sync;
-  end
-
-wire [15:0]dhcp_udp_destination_port = tx_is_dhcp ? dhcp_destination_port : run_destination_port; //udp_destination_port_sync;
+wire [15:0] dhcp_udp_destination_port = disc_run_enable ? disc_destination_port :
+  (tx_is_dhcp ? dhcp_destination_port :  run_destination_port);
 wire dhcp_rx_active;
 wire mac_rx_active;
 
+assign rx_clock = PHY_RX_CLOCK; // 1000T speed only
 
 always @(posedge tx_clock)
   if (rgmii_tx_active) begin
@@ -477,21 +476,28 @@ always @(posedge tx_clock)
   end
 
 
-
 //-----------------------------------------------------------------------------
 //                               receive
 //-----------------------------------------------------------------------------
+
+wire [15:0] udp_destination_port ;
+wire [47:0] udp_destination_mac  ;
+wire [31:0] udp_destination_ip   ;
+wire        udp_destination_valid;
+
+always @(posedge rx_clock) begin
+  rx_data <= rx_data_pipe;
+  rgmii_rx_active <= rgmii_rx_active_pipe;
+end
+
 rgmii_recv rgmii_recv_inst (
   //out
-  .active(rgmii_rx_active),
-
+  .active(rgmii_rx_active_pipe),
   .reset(rx_reset),
-  .speed_1Gbit(speed),  
   .clock(rx_clock),  
-  .data(rx_data),
+  .data(rx_data_pipe),
   .PHY_RX(PHY_RX),     
-  .PHY_DV(PHY_DV),
-  .PHY_RX_CLOCK(PHY_RX_CLOCK)
+  .PHY_DV(PHY_DV)
   );  
 
 mac_recv mac_recv_inst(
@@ -501,6 +507,7 @@ mac_recv mac_recv_inst(
   .active(mac_rx_active),
   .is_arp(rx_is_arp),
   .remote_mac(remote_mac), 
+  .remote_mac_valid(remote_mac_valid),
   .clock(rx_clock), 
   .data(rx_data),  
   .local_mac(local_mac),    
@@ -515,12 +522,13 @@ ip_recv ip_recv_inst(
   .active(ip_rx_active),
   .is_icmp(rx_is_icmp), 
   .remote_ip(remote_ip),
+  .remote_ip_valid(remote_ip_valid),
   .clock(rx_clock), 
   .rx_enable(ip_rx_enable),
   .broadcast(broadcast),
   .data(rx_data),
-
-  .to_ip(to_ip)
+  .to_ip(to_ip),
+  .to_ip_is_me(to_ip_is_me)
   );    
   
 udp_recv udp_recv_inst(
@@ -529,18 +537,20 @@ udp_recv udp_recv_inst(
 	.rx_enable(udp_rx_enable),
 	.data(rx_data),
 	.to_ip(to_ip),
-   .local_ip(local_ip),
-   .broadcast(broadcast),
+	.dhcp_enable(dhcp_enable),
+	.local_ip(local_ip),
+	.broadcast(broadcast),
 	.remote_mac(remote_mac),
-   .remote_ip(remote_ip),
+	.remote_ip(remote_ip),
 
 	//out
 	.active(udp_rx_active),
 	.dhcp_active(dhcp_rx_active),
 	.to_port(to_port),
 	.udp_destination_ip(udp_destination_ip),   
-   .udp_destination_mac(udp_destination_mac),
-	.udp_destination_port(udp_destination_port)
+	.udp_destination_mac(udp_destination_mac),
+	.udp_destination_port (udp_destination_port ),
+	.udp_destination_valid(udp_destination_valid)
 	);
   
 //-----------------------------------------------------------------------------
@@ -561,7 +571,7 @@ arp arp_inst(
   .local_mac(local_mac), 
   .local_ip(local_ip),
   .tx_request(arp_tx_request), 
-  .remote_mac(remote_mac_sync)
+  .remote_mac(remote_mac)
 );  
 
 icmp icmp_inst (
@@ -586,7 +596,9 @@ icmp icmp_inst (
 );  
 
 wire dhcp_tx_request;
+
 reg dhcp_enable;
+
 wire [7:0]  dhcp_tx_data;
 wire [15:0] dhcp_tx_length;
 wire [47:0] dhcp_destination_mac;
@@ -598,9 +610,9 @@ wire [31:0] server_ip;					// IP address of the DHCP that provided the IP addres
 wire erase;
 wire EPCS_FIFO_enable;
 wire [47:0]remote_mac;
+wire remote_mac_valid;
 wire [31:0]remote_ip;
-wire [15:0]remote_port;
-
+wire remote_ip_valid;
 
 dhcp dhcp_inst(
   //rx in
@@ -621,6 +633,7 @@ dhcp dhcp_inst(
   .remote_mac(remote_mac_sync),				// MAC address of DHCP server
   .remote_ip(remote_ip_sync),				// IP address of DHCP server 
   .dhcp_seconds_timer(dhcp_seconds_timer),
+  .local_ip(local_ip),
 
   // tx_out
   .dhcp_tx_request(dhcp_tx_request), 
@@ -636,29 +649,69 @@ dhcp dhcp_inst(
 
   // result
   .dhcp_success(dhcp_success),
-  .dhcp_failed(dhcp_failed)
+  .dhcp_failed()
   
   );
 
 //-----------------------------------------------------------------------------
 //                                rx to tx clock domain transfers
 //-----------------------------------------------------------------------------
-wire [47:0] remote_mac_sync;
-wire [31:0] remote_ip_sync;
-wire [15:0] udp_destination_port;
-wire [15:0] udp_destination_port_sync;
-wire [47:0] udp_destination_mac;
-wire [47:0] udp_destination_mac_sync;
-wire [31:0] udp_destination_ip;
-wire [31:0] udp_destination_ip_sync;
+reg  [47:0] remote_mac_sync           ;
+wire        remote_mac_valid_sync     ;
+reg  [31:0] remote_ip_sync            ;
+wire        remote_ip_valid_sync      ;
+reg  [47:0] udp_destination_mac_sync  ;
+reg  [31:0] udp_destination_ip_sync   ;
+wire        udp_destination_valid_sync;
+reg  [47:0] disc_destination_mac;
+reg  [31:0] disc_destination_ip;
+reg  [15:0] disc_destination_port;
 
-cdc_sync #(48)cdc_sync_inst1 (.siga(remote_mac), .rstb(0), .clkb(tx_clock), .sigb(remote_mac_sync)); 
-cdc_sync #(32)cdc_sync_inst2 (.siga(remote_ip), .rstb(0), .clkb(tx_clock), .sigb(remote_ip_sync)); 
-cdc_sync #(32) cdc_sync_inst7 (.siga(udp_destination_ip), .rstb(0), .clkb(tx_clock), .sigb(udp_destination_ip_sync)); 
-cdc_sync #(48) cdc_sync_inst8 (.siga(udp_destination_mac), .rstb(0), .clkb(tx_clock), .sigb(udp_destination_mac_sync)); 
-cdc_sync #(16) cdc_sync_inst9 (.siga(udp_destination_port), .rstb(0), .clkb(tx_clock), .sigb(udp_destination_port_sync)); 
+//cdc_sync #(48) cdc_sync_inst1 (.siga(remote_mac), .rstb(1'b0), .clkb(tx_clock), .sigb(remote_mac_sync));
+//cdc_sync #(32) cdc_sync_inst2 (.siga(remote_ip), .rstb(1'b0), .clkb(tx_clock), .sigb(remote_ip_sync));
 
-  
+sync_pulse remote_ip_sync_i     (.clock(tx_clock), .sig_in(remote_ip_valid),       .sig_out(remote_ip_valid_sync));
+sync_pulse remote_mac_sync_i    (.clock(tx_clock), .sig_in(remote_mac_valid),      .sig_out(remote_mac_valid_sync));
+sync_pulse udp_destination_sync (.clock(tx_clock), .sig_in(udp_destination_valid), .sig_out(udp_destination_valid_sync));
+
+always @(posedge tx_clock) begin
+  // grab the discovery IP, MAC, and PORT
+  if (disc_run_enable) begin
+    disc_destination_ip <= remote_ip;
+    disc_destination_mac <= remote_mac;
+    disc_destination_port <= udp_destination_port;
+  end
+
+  if (udp_destination_valid_sync) begin
+    if (~run) begin
+      run_destination_ip <= udp_destination_ip;
+      run_destination_mac <= udp_destination_mac;
+      run_destination_port <= udp_destination_port;
+    end
+  end
+
+  if (remote_mac_valid_sync) begin
+    remote_mac_sync <= remote_mac;
+  end
+
+  if (remote_ip_valid) begin
+    remote_ip_sync <= remote_ip;
+  end
+
+end
+
+
+wire tx_pll_locked;
+tx_pll	tx_pll_inst (
+	.areset (1'b0),
+	.inclk0 (PHY_CLK125),
+	.c0 (tx_clock),
+	.c1 (PHY_TX_CLOCK),
+	.c2 (clock_12_5MHz),
+	.c3 (clock_2_5MHz),
+	.locked (tx_pll_locked)
+	);   
+
 //-----------------------------------------------------------------------------
 //                               send
 //-----------------------------------------------------------------------------
@@ -674,8 +727,7 @@ udp_send udp_send_inst (
   //out
   .active(udp_tx_active),
   .data_out(udp_data),
-  .length_out(udp_length),
-  .port_ID(port_ID)
+  .length_out(udp_length)
   );
 
   
@@ -708,27 +760,25 @@ mac_send mac_send_inst (
   .local_mac(local_mac),
   .reset(tx_reset)
   );  
-  
+
+always @(posedge tx_clock) begin
+  rgmii_tx_data_in_pipe <= rgmii_tx_data_in;
+  rgmii_tx_enable_pipe  <= rgmii_tx_enable;
+end
+
 rgmii_send rgmii_send_inst (
   //in
-  .data(rgmii_tx_data_in),  
-  .tx_enable(rgmii_tx_enable),   
+  .data(rgmii_tx_data_in_pipe),  
+  .tx_enable(rgmii_tx_enable_pipe),   
   .active(rgmii_tx_active),      
-  .speed_1Gbit(speed), 
   .clock(tx_clock), 
   .PHY_TX(PHY_TX),
-  .PHY_TX_EN(PHY_TX_EN),              
-  .PHY_TX_CLOCK(PHY_TX_CLOCK),    
-  .PHY_CLK125(PHY_CLK125),   
-  .clock_2_5MHz(clock_2_5MHz),
-  .clock_12_5MHz(clock_12_5MHz)
+  .PHY_TX_EN(PHY_TX_EN)
   );  
   
-
 //-----------------------------------------------------------------------------
 //                              debug output
 //-----------------------------------------------------------------------------
-assign speed_1Gbit = phy_speed[1];
 assign network_status = {phy_connected,phy_speed[1],phy_speed[0], udp_rx_active, udp_rx_enable, rgmii_rx_active, rgmii_tx_active, mac_rx_active};
 
 
