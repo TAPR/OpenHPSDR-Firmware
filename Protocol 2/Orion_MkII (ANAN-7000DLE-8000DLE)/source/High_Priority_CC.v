@@ -218,9 +218,9 @@ begin
 								Rx_frequency[1] <= temp_Rx_frequency1;
 								Rx_frequency[2] <= temp_Rx_frequency2;					
 								Rx_frequency[3] <= temp_Rx_frequency3;		
-//								Rx_frequency[4] <= temp_Rx_frequency4;
-//								Rx_frequency[5] <= temp_Rx_frequency5;
-//								Rx_frequency[6] <= temp_Rx_frequency6;
+								Rx_frequency[4] <= temp_Rx_frequency4;
+								Rx_frequency[5] <= temp_Rx_frequency5;
+								Rx_frequency[6] <= temp_Rx_frequency6;
 								end
 		
 						1401:	Open_Collector 		  <=  udp_rx_data;

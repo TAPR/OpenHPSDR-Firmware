@@ -405,7 +405,19 @@
 					- removed all max/min delay constraints in Orion.sdc, re-compiled, retimed/compiled
 						iteratively until closed timing achieved
 					
-									
+		Mar 6 	- modified the following megafunctions to add an additional MSB to fix the empty fifo problem
+						Rx_fifo: increased Rx_used to [11:0] Rx_used[0:NR-2]
+						Rx_Audio_fifo (although usedw not implemented in Orion.v)
+						SP_fifo (although usedw not implemented in Orion.v)
+						Tx1_IQ_fifo: increased write_used to [12:0] write_used in Orion.v
+						(Mic_fifo: additional MSB bit was previously implemented)
+					- zero'd the two LSBs of DACD before conversion to offset binary format
+					- changed almost_full and almost_empty code for Tx1_IQ_fifo to fix sporadic Tx halts
+					- changed version number to v0.4
+					- changed protocol version number to v3.3
+					- removed all max/min delay constraints
+					- iteratively compiled, retimed until timing met
+																
 */
 
 module Orion(
@@ -538,8 +550,8 @@ module Orion(
   output DEBUG_LED8,
   output DEBUG_LED9,
   output DEBUG_LED10,
-  output LED_D23,
-  output LED_D47,
+  //output LED_D23,
+  //output LED_D47,
  
 	// RAM
   output wire RAM_A0,
@@ -605,8 +617,8 @@ parameter M_TPD   = 4;
 parameter IF_TPD  = 2;
 
 localparam board_type = 8'h05;		  	// 00 for Metis, 01 for Hermes, 02 for Griffin, 03 for Angelia, and 05 for Orion
-parameter  Orion_version = 8'd3;			// FPGA code version
-parameter  protocol_version = 8'd27;	// openHPSDR protocol version implemented
+parameter  Orion_version = 8'd4;			// FPGA code version
+parameter  protocol_version = 8'd33;	// openHPSDR protocol version implemented
 
 //--------------------------------------------------------------
 // Reset Lines - C122_rst, IF_rst, SPI_Alex_reset
@@ -921,7 +933,7 @@ endgenerate
 wire 			Rx_fifo_wreq[0:NR-1];
 wire  [7:0] Rx_fifo_data[0:NR-1];
 wire        Rx_fifo_full[0:NR-1];
-wire [10:0] Rx_used[0:NR-1];
+wire [11:0] Rx_used[0:NR-1];
 wire        Rx_fifo_clr[0:NR-1];
 wire 			Rx_fifo_empty;
 wire 			fifo_clear;
@@ -940,7 +952,7 @@ wire 			convert_state;
 													.wrenable(Rx_fifo_wreq[0]), .data_out(Rx_fifo_data[0]), .fifo_clear(Rx_fifo_clr[0]),
 													.Sync_data_in_I(rx_I[0]), .Sync_data_in_Q(rx_Q[0]), .Sync(C122_SyncRx[0]), .convert_state(convert_state));	
 													
-		assign  fifo_ready[0] = (Rx_used[0] > 11'd1427) ? 1'b1 : 1'b0;  // used to signal that fifo has enough data to send to PC
+		assign  fifo_ready[0] = (Rx_used[0] > 12'd1427) ? 1'b1 : 1'b0;  // used to signal that fifo has enough data to send to PC
 		
 // When Mux first set, inhibit fifo write then wait for PHY to be looking for more Rx0 data to ensure there is no data in transit.
 // Then reset fifo then wait for 48 to 8 converter to be looking for Rx0 DDC data at first byte. Then enable write to fifo again.
@@ -974,7 +986,7 @@ for (d = 1 ; d < NR; d++)
 													.wrenable(Rx_fifo_wreq[d]), .data_out(Rx_fifo_data[d]), .fifo_clear(Rx_fifo_clr[d]),
 													.Sync_data_in_I(rx_I[d]), .Sync_data_in_Q(rx_Q[d]), .Sync(0));
 													
-		assign  fifo_ready[d] = (Rx_used[d] > 11'd1427) ? 1'b1 : 1'b0;  // used to signal that fifo has enough data to send to PC
+		assign  fifo_ready[d] = (Rx_used[d] > 12'd1427) ? 1'b1 : 1'b0;  // used to signal that fifo has enough data to send to PC
 
 	end
 endgenerate
@@ -1189,7 +1201,7 @@ audio_I2S audio_I2S_inst (.BCLK(CBCLK), .empty(Audio_empty), .LRCLK(CLRCLK), .da
 wire Tx1_fifo_wrreq;
 wire [47:0]C122_IQ1_data;
 wire [47:0]Tx1_IQ_data;
-wire [11:0]write_used;
+wire [12:0]write_used;
 
 Tx1_IQ_fifo Tx1_IQ_fifo_inst(.wrclk (rx_clock),.rdreq (req1),.rdclk (_122MHz),.wrreq(Tx1_fifo_wrreq), 
 					 .data (Tx1_IQ_data), .q(C122_IQ1_data), .aclr(!run | IF_rst), .wrusedw(write_used));
@@ -1203,8 +1215,8 @@ byte_to_48bits #(1029) IQ_byte_to_48bits_inst
 wire [47:0] IQ_Tx_data = FPGA_PTT ? C122_IQ1_data : 48'b0; 													
 
 // indicate how full or empty the FIFO is 
-wire almost_full 	= (write_used[11:8] == 4'b1111) ? 1'b1 : 1'b0;  // >= 3,840 samples
-wire almost_empty = (write_used[11:9] == 4'b0001) ? 1'b1 : 1'b0;  // <= 511 samples
+wire almost_full 	= (write_used > 13'd3584) ? 1'b1 : 1'b0; //(write_used[11:8] == 4'b1111) ? 1'b1 : 1'b0;  // >= 3,840 samples
+wire almost_empty = (write_used < 13'd512)  ? 1'b1 : 1'b0; //(write_used[11:9] == 4'b0001) ? 1'b1 : 1'b0;  // <= 511 samples
 
 
 
@@ -1308,13 +1320,13 @@ reg [15:0] temp_DACD;
 reg [15:0] x;
 
 always @ (posedge _122_90)
-	temp_DACD <= {C122_cordic_i_out[21:6]}; 	//for predistortion use (PureSignal)
+	temp_DACD <= {C122_cordic_i_out[21:8], 2'b00}; 	//for predistortion use (PureSignal)
 
 
 always @ (posedge C122_clk) 
 begin 
 
-	 {DAC,x} <= {x, C122_cordic_i_out[21:8], 2'b0}; // make DAC 16-bits, use high bits for DAC
+	 //{DAC,x} <= {x, C122_cordic_i_out[21:8], 2'b0}; // make DAC 16-bits, use high bits for DAC
 	 
    if (RAND) begin	// RAND set so de-ramdomize
 		if (INA[0]) temp_ADC[0] <= {~INA[15:1],INA[0]};
@@ -1626,7 +1638,7 @@ always @ (posedge _122MHz)
 begin
 		//DACD <= IO4 ? C122_cordic_i_out[21:6] : 16'b0;   // select top 16 bits for DAC data // disable TX DAC if IO4 active
 		//DACD <= {~C122_cordic_i_out[21], C122_cordic_i_out[20:6]}; // convert 2's complement to offset binary
- 	DACD <= IO4 ? (16'd32768 + C122_cordic_i_out[21:6]) : 16'b0; 				// convert to 16-bit offset binary format and assign to DACD
+ 	DACD <= IO4 ? (16'd32768 + temp_DACD) : 16'b0; 				// convert to 16-bit offset binary format and assign to DACD
 end
 
 
