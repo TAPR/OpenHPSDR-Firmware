@@ -20,13 +20,11 @@
 
 //  Metis code copyright 2010, 2011, 2012, 2013 Alex Shovkoplyas, VE3NEA.
 
-//  25 Sept 2014 - Modified initial register values to correct for 0.12nS rather than 0.2nS steps.
-//                 Also added write to register 106h to turn off Tx Data Pad Skews.  Both these
-//						 changes are due to errors in the original data sheet which was corrected Feb 2014.
 
+// 2021 Updated to support KSZ9021RN and KSZ9031RN on Hermes-Lite 2.0, KF7O.
 
 //-----------------------------------------------------------------------------
-// initialize the PHY device on startup and when allow_1Gbit changes
+// initialize the PHY device on startup
 // by writing config data to its MDIO registers; 
 // continuously read PHY status from the MDIO registers
 //-----------------------------------------------------------------------------
@@ -35,8 +33,7 @@ module phy_cfg(
   //input
   input clock,        //2.5 MHZ
   input init_request,
-  input allow_1Gbit,  //speed selection jumper: open 
-
+  
   //output
   output reg [1:0] speed,
   output reg duplex,
@@ -47,27 +44,21 @@ module phy_cfg(
 );
 
 
-//-----------------------------------------------------------------------------
-//                           initialization data
-//-----------------------------------------------------------------------------
 
 //mdio register values
-logic [15:0] values [8:0];
+logic [15:0] values [19:0];
 
 //mdio register addresses 
-logic [4:0] addresses [8:0];
+logic [4:0] addresses [19:0];
 
-reg [3:0] word_no; 
-
+reg [4:0] word_no;
+reg [1:0] phychip;
 
 //-----------------------------------------------------------------------------
 //                            state machine
 //-----------------------------------------------------------------------------
 
-//phy initialization required 
-//if allow_1Gbit input has changed or init_request input was raised
-reg last_allow_1Gbit, init_required;
-
+reg init_required;
 wire ready;
 wire [15:0] rd_data;
 reg rd_request, wr_request;
@@ -77,63 +68,119 @@ reg rd_request, wr_request;
 localparam READING = 1'b0, WRITING = 1'b1;  
 reg state = READING;  
 
-always @(posedge clock)  
-  begin
-  if (init_request || (allow_1Gbit != last_allow_1Gbit))  begin
-    init_required <= 1;
-    values[8] = {6'b0, allow_1Gbit, 9'b0};
-    values[7] = 16'h8104;
-    values[6] = 16'h5270;  // plus rx and tx clock delay, in 0.12 ns units to reg 104h, changed 25 Sept
-    values[5] = 16'h8105;
-    values[4] = 16'h0000;			// Rx pad skews, reg 105h		
-    values[3] = 16'h8106;
-    values[2] = 16'h7777;			// Tx pad skews, reg 106h, added 25th Sept
-    values[1] = 16'h1300;
-    values[0] = 16'hxxxx;
-    addresses[8] = 9;
-    addresses[7] = 11;
-    addresses[6] = 12;
-    addresses[5] = 11;
-    addresses[4] = 12;
-    addresses[3] = 11;
-    addresses[2] = 12;
-    addresses[1] = 0;
-    addresses[0] = 31; 
+always @(posedge clock) begin
+  // find out if we're a 9021 or a 9031
+  if (!phychip[1])  begin
+    word_no <= 5'd19;
+    addresses[19] <= 3; 
+    values[19] <= 16'hxxxx;
+
+    if (ready) begin
+      rd_request <= 1'b1;
+      if (rd_data[9:4] == 6'b100001) begin // 9021
+        phychip <= 2'b11;
+        values[8] <= 16'h0200; // Allow 1GB but don't advertise half duplex in 1000BASET
+        values[7] <= 16'h8104;
+        values[6] <= 16'h4467; // RGMII Clock and Control Pad Skew
+        values[5] <= 16'h8105;
+        values[4] <= 16'h6666; // RGMII RX Data Pad Skew
+        values[3] <= 16'h8106;
+        values[2] <= 16'h8888; // RGMII TX Data Pad Skew
+        values[1] <= 16'h1300; // Restart autonegotiation
+        values[0] <= 16'hxxxx;
+        addresses[8] <= 9;
+        addresses[7] <= 11;
+        addresses[6] <= 12;
+        addresses[5] <= 11;
+        addresses[4] <= 12;
+        addresses[3] <= 11;
+        addresses[2] <= 12;
+        addresses[1] <= 0;
+        addresses[0] <= 31; 
+      end
+      else if (rd_data[9:4] == 6'b100010) begin // 9031
+        phychip <= 2'b10;
+        values[19] <= 16'd0;    // Added: reserved register = 0
+        values[18] <= 16'h0200; // Allow 1GB but don't advertise half duplex in 1000BASET
+        values[17] <= 16'h0002;
+        values[16] <= 16'h0004;
+        values[15] <= 16'h4002;
+        values[14] <= 16'h0059; // RGMII Control Signal Pad Skew
+        values[13] <= 16'h0002;
+        values[12] <= 16'h0005;
+        values[11] <= 16'h4002;
+        values[10] <= 16'h5555; // RGMII RX Data Pad Skew
+        values[9] <= 16'h0002;
+        values[8] <= 16'h0006;
+        values[7] <= 16'h4002;
+        values[6] <= 16'h9999; // RGMII TX Data Pad Skew
+        values[5] <= 16'h0002;
+        values[4] <= 16'h0008;
+        values[3] <= 16'h4002;
+        values[2] <= 16'b0000_00_01111_01110; // RGMII Clock Pad Skew TX 5bits RX 5bits
+        values[1] <= 16'h1300; // Restart autonegotiation
+        values[0] <= 16'h0000; // BMCR: 0 = normal mode (auto-negotiations have already been launched through
+        addresses[18] <= 9;
+        addresses[17] <= 5'h0d;
+        addresses[16] <= 5'h0e;
+        addresses[15] <= 5'h0d;
+        addresses[14] <= 5'h0e;
+        addresses[13] <= 5'h0d;
+        addresses[12] <= 5'h0e;
+        addresses[11] <= 5'h0d;
+        addresses[10] <= 5'h0e;
+        addresses[9] <= 5'h0d;
+        addresses[8] <= 5'h0e;
+        addresses[7] <= 5'h0d;
+        addresses[6] <= 5'h0e;
+        addresses[5] <= 5'h0d;
+        addresses[4] <= 5'h0e;
+        addresses[3] <= 5'h0d;
+        addresses[2] <= 5'h0e;
+        addresses[1] <= 0;
+        addresses[0] <= 31; 
+      end
+      word_no <= 5'd0;
+    end
+    else //!ready
+      rd_request <= 0;
+  end
+
+  else if (init_request) begin
+    init_required <= 1'b1;
   end
   
-  if (ready)
+  else if (ready) begin
     case (state)
-      READING:
-        begin
+      READING: begin
         speed <= rd_data[6:5];
         duplex <= rd_data[3];
         
-        if (init_required)
-          begin
-          wr_request <= 1;
-          word_no <= 8;
-          last_allow_1Gbit <= allow_1Gbit;
-          state  <= WRITING;
-          init_required <= 0;
-          end
-        else
+        if (init_required) begin
+          wr_request <= 1'b1;
+          word_no <= (phychip[0]) ? 5'd8 : 5'd18;
+          state <= WRITING;
+          init_required <= 1'b0;
+        end else begin
+          word_no <= 5'd0;
           rd_request <= 1'b1;
+          state <= READING;
         end
+      end
 
-      WRITING:
-        begin
-        if (word_no == 4'b1) state <= READING;   // *** should this be == 0?
-        else wr_request <= 1;
-        word_no <= word_no - 4'b1;		  
-        end
-      endcase
+      WRITING: begin
+        if (word_no == 5'd1) state <= READING;
+        else wr_request <= 1'b1;
+        word_no <= word_no - 5'd1;		  
+      end
+    endcase
 		
-  else //!ready
-    begin
-    rd_request <= 0;
-    wr_request <= 0;
-    end
   end
+  else begin //!ready
+    rd_request <= 1'b0;
+    wr_request <= 1'b0;
+  end
+end
 
         
         

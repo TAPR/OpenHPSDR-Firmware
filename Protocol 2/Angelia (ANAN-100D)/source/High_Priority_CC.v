@@ -59,8 +59,6 @@
 
         345	Tx0 Drive Level			0-255
 	
-	    1430 Alex 1						[47:40]  //Orion MkII uses a 48-bit Alex data word
-		 1431 Alex 1						[39:32]
 		 1432	Alex 0						[31:24]
 		 1433	Alex 0						[23:16]
 		 1434	Alex 0						[15:8]
@@ -81,14 +79,16 @@ module High_Priority_CC
 				input udp_rx_active,
 				input [7:0] udp_rx_data,
 				input HW_timeout,
-			   output reg run,
+				input [15:0] High_Priority_from_PC_port,
+				output reg run,
 				output reg PC_PTT,
 				output reg CWX,
 				output reg Dot,
 				output reg Dash,
 				output reg [31:0]Rx_frequency[0:NR-1] /* ramstyle = "logic" */,		
 				output reg [31:0]Tx0_frequency,
-				output reg [47:0]Alex_data,
+				output reg [31:0]Alex_data,
+				output reg [15:0]Alex_Tx_data,
 				output reg  [7:0]drive_level,
 				output reg  [4:0]Attenuator0,
 				output reg  [4:0]Attenuator1,
@@ -97,24 +97,47 @@ module High_Priority_CC
 				output reg  [7:0]Mercury_Attenuator,				
 				output reg Alex_data_ready,
 				output  HW_reset,
-				output reg  [7:0]DLE_outputs  // XVTR_enable & IO1 output
-				
+				output reg [31:0]sequence_errors
 			);
 			
-parameter port = 16'd1027;	
 parameter NR;
 
 localparam 
 				IDLE = 1'd0,
 				PROCESS = 1'd1;
 			
-//reg [31:0] CC_sequence_number;
+reg [31:0] sequence_number;
+reg [31:0] last_sequence_number;
 reg [10:0] byte_number;
 reg state;
 
+// Yurij-eu2av - 2026-06-26 (Sol A+B+C): robust sequence-error gating.
+//   A — last_sequence_number is poisoned (0xFFFFFFFF) on every (re)start, so the
+//       first comparison after a run never sees a stale value from the previous
+//       session.
+//   B — seq_locked decouples sequence validity from run. It is set only after the
+//       grace window closes. A large backward jump (Thetis reconnect within the
+//       ~2s HW_timeout window restarts seq at 0 while run stays 1) re-arms the
+//       grace window instead of counting a false error.
+//   C — seq_grace absorbs the first GRACE_LIMIT packets of every (re)start,
+//       hiding connect/reconnect transients.
+
+localparam [2:0] GRACE_LIMIT = 3'd3;
+reg        seq_locked;
+reg [2:0]  seq_grace;
 
 reg [31:0]temp_Rx_frequency[0:NR-1];
-reg [47:0]temp_Alex_data;
+reg [31:0]temp_Alex_data;
+reg [15:0]temp_Alex_Tx_data;
+reg [31:0]temp_Tx0_frequency;  // Yurij-eu2av - 2026-06-09: Pipeline register for Tx0_frequency
+reg [15:0]to_port_pipe;        // Yurij-eu2av - 2026-06-09: Pipeline to_port to break critical path from udp_recv|to_port
+reg [15:0]High_Priority_from_PC_port_pipe; // Yurij-eu2av - 2026-06-09: Pipeline to break critical path from General_CC|High_Priority_from_PC_port
+
+always @(posedge clock)
+    to_port_pipe <= to_port;
+
+always @(posedge clock)
+    High_Priority_from_PC_port_pipe <= High_Priority_from_PC_port;
 
 // per NR number
 genvar i;
@@ -122,7 +145,7 @@ generate
 for (i=0; i<NR; i=i+1) begin : rxloop
 	always @(posedge clock)
 	begin
-		if (udp_rx_active && to_port == port)	// look for to_port = 1027
+		if (udp_rx_active && to_port_pipe == High_Priority_from_PC_port_pipe)	// default port is 1027
 			case (state)
 				PROCESS:
 				case (byte_number)
@@ -139,29 +162,72 @@ endgenerate
 
 always @(posedge clock)
 begin
-  if(HW_timeout) run <= 1'b0; 							// reset run if HW timeout 
-  
-  else if (udp_rx_active && to_port == port)				// look for to_port = 1027
+  if (!run) begin
+	sequence_errors <= 32'd0;
+	// Yurij-eu2av - 2026-06-26 (Sol A): poison last_sequence_number so the first
+	// comparison after a (re)start can never match a stale value.
+	last_sequence_number <= 32'hFFFFFFFF;
+	seq_locked <= 1'b0;          // Yurij-eu2av - 2026-06-26 (Sol B)
+	seq_grace  <= GRACE_LIMIT;   // Yurij-eu2av - 2026-06-26 (Sol C)
+  end
+
+  if(HW_timeout)
+	begin
+	   run <= 1'b0;		// reset run if HW timeout
+	   PC_PTT <= 1'b0;
+	   last_sequence_number <= 32'hFFFFFFFF;  // Yurij-eu2av - 2026-06-26 (Sol A)
+	   seq_locked <= 1'b0;                    // Yurij-eu2av - 2026-06-26 (Sol B)
+	   seq_grace  <= GRACE_LIMIT;             // Yurij-eu2av - 2026-06-26 (Sol C)
+	end
+
+  else if (udp_rx_active && to_port_pipe == High_Priority_from_PC_port_pipe)	// default port is 1027
     case (state)
 		IDLE:
 			begin
 				byte_number <= 11'd1;
 				Alex_data_ready <= 1'b0;
-				//CC_sequence_number <= {CC_sequence_number[31-8:0], udp_rx_data};  //save MSB of sequence number
+				sequence_number[31:24] <= udp_rx_data;  //save MSB of sequence number
 				state <= PROCESS;
 			end 
 
 		PROCESS:
 			begin
 				case (byte_number) 	//save balance of sequence number
-				  1,2,3: begin
+						1: begin 
+							sequence_number[23:16] <= udp_rx_data;
 							Alex_data_ready <= 1'b0;
 						//	HW_reset <= 1'b1;						
-						//	CC_sequence_number <= {CC_sequence_number[31-8:0], udp_rx_data};
-							end
+						   end
+						2: 	sequence_number[15:8] <= udp_rx_data;
+						3: 	sequence_number[7:0] <= udp_rx_data;
 						4: begin 
 							run <= udp_rx_data[0];
-							PC_PTT <= udp_rx_data[1];
+							PC_PTT <= udp_rx_data[1]; //PTT0
+							// 2-4 = PTT1-PTT3
+							// Yurij-eu2av - 2026-06-26 (Sol A+B+C): robust sequence-error gating.
+							//  B) Detect a backward sequence jump (seq < last): Thetis restarts
+							//     seq at 0 on every connect. While run stays 1 across a fast
+							//     reconnect (< HW_timeout window), the old first_pkt fix still
+							//     counted a false error. A backward jump re-arms the grace
+							//     window instead.
+							//  C) While seq_locked is 0 (grace window open) we swallow the error
+							//     and decrement seq_grace; once seq_grace reaches 1, seq_locked is
+							//     set and normal monotonicity checking resumes.
+							if (sequence_number < last_sequence_number) begin
+								// reconnect/reset -> re-arm grace window
+								seq_grace  <= GRACE_LIMIT;
+								seq_locked <= 1'b0;
+							end
+							else if (!seq_locked) begin
+								// C) swallow the first GRACE_LIMIT packets after (re)start
+								seq_grace <= seq_grace - 3'd1;
+								if (seq_grace == 3'd1)
+									seq_locked <= 1'b1;  // window closes after this packet
+							end
+							else if (sequence_number != last_sequence_number + 1'b1) begin
+								sequence_errors <= sequence_errors + 1'b1;
+							end
+							last_sequence_number <= sequence_number;
 						   end
 						5: begin
 							CWX  <= udp_rx_data[0];
@@ -169,27 +235,29 @@ begin
 							Dash <= udp_rx_data[2]; 
 						   end
 
-						 329:	Tx0_frequency [31:24]  <= udp_rx_data;
-						 330:	Tx0_frequency [23:16]  <= udp_rx_data;					
-						 331:	Tx0_frequency [15:8]   <= udp_rx_data;
-						 332:	Tx0_frequency [7:0]    <= udp_rx_data;	
+						 329:	temp_Tx0_frequency [31:24]  <= udp_rx_data;
+						 330:	temp_Tx0_frequency [23:16]  <= udp_rx_data;					
+						 331:	temp_Tx0_frequency [15:8]   <= udp_rx_data;
+						 332:	temp_Tx0_frequency [7:0]    <= udp_rx_data;
+						 333:	Tx0_frequency <= temp_Tx0_frequency;
 
 						 345: drive_level <= udp_rx_data;
 
-						1400:	DLE_outputs		  <=  udp_rx_data; // for ANAN-8000DLE (XVTR_enable & user IO1 output)
 						1401:	Open_Collector 		  <=  udp_rx_data;
 						1402:	User_Outputs 			  <=  udp_rx_data;
 						1403:	Mercury_Attenuator     <=  udp_rx_data;	
 						
-						// parse the Alex data bytes into temp_Alex_data
-						1430: temp_Alex_data [31:24]	<= udp_rx_data; // Rx1 filters high byte
-						1431: temp_Alex_data [23:16]	<= udp_rx_data; // Rx1 filters low byte
-						1432:	temp_Alex_data [47:40]  <= udp_rx_data; // Tx filters data high byte
-						1433:	temp_Alex_data [39:32]  <= udp_rx_data; // Tx filters data low byte
-						1434:	temp_Alex_data [15:8]   <= udp_rx_data; // Rx0 filters data high byte
-						1435:	temp_Alex_data [7:0]    <= udp_rx_data; // Rx0 filters data low byte	
+						1428:	temp_Alex_Tx_data [15:8]	<= udp_rx_data; // Tx filters data high byte with Tx ANT selection
+						1429:	temp_Alex_Tx_data [7:0]	<= udp_rx_data; // Tx filters data low byte with Tx ANT selection
+						1432:	temp_Alex_data [31:24]      <= udp_rx_data;
+						1433:	temp_Alex_data [23:16]      <= udp_rx_data;					
+						1434:	temp_Alex_data [15:8]       <= udp_rx_data;
+						1435:	temp_Alex_data [7:0]        <= udp_rx_data;	
 		
-						1437:	Alex_data <= temp_Alex_data;
+						1437: begin
+									Alex_data <= temp_Alex_data;
+									Alex_Tx_data <= temp_Alex_Tx_data;
+								end 
 		
 						1442: begin 
 									Attenuator1 <= udp_rx_data[4:0];
