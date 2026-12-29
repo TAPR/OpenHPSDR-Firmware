@@ -221,6 +221,9 @@
 2026	Sep 30 - (N1GP) Cleared the DF bit in ip_send.v and added back the incrementing ip_id
                         for better debugging capability.
 
+2026    Dec 29 - (N1GP) Added ADC1 capability to Wideband data.
+
+
 					You can get rid of the annoying critical warnings on the Data[1]/ASDO, FLASH_nCE/nCSO, DCLK and Data[0] pins by going into the <Device and Pin Options> 
 					dialog (under <Assignments><Device>) and changing those four pins to "Use as regular I/O".
 					Cyclone II devices required them to be set here, but in Cyclone III and later, they are used directly by the ASMI module.
@@ -385,7 +388,7 @@ localparam board_type = 8'd20;		  	// 20 Hermes with MK2PA board
 localparam board_type = 8'd01;		  	// 00 for Metis, 01 for Hermes, 02 for ANAN-10E, 03 for Angelia, and 05 for Orion
 `endif
 parameter  Hermes_version = 8'd111;	// FPGA code version
-parameter  beta_version = 8'd1;	// Should be 0 for official release
+parameter  beta_version = 8'd2;	// Should be 0 for official release
 parameter  protocol_version = 8'd44;	// openHPSDR protocol version implemented
 
 //--------------------------------------------------------------
@@ -653,7 +656,7 @@ sdr_send #(board_type, NR, protocol_version) sdr_send_inst(
 	.High_Priority_to_PC_port(High_Priority_to_PC_port),			
 	.Rx0_port(Rx0_port),
 	.Mic_port(Mic_port),
-	.Wideband_ADC0_port(Wideband_ADC0_port),
+	.Wideband_ADC_port(Wideband_ADC0_port + Wideband_enable[1]),
 	.Wideband_packets_per_frame(Wideband_packets_per_frame),  
 	
 	//outputs

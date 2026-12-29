@@ -676,6 +676,8 @@
 2026    Sep 30 - (N1GP) Cleared the DF bit in ip_send.v and added back the incrementing ip_id
                         for better debugging capability.
 
+2026    Dec 29 - (N1GP) Added ADC1 capability to Wideband data.
+
 */
 
 module Orion(
@@ -903,7 +905,7 @@ parameter IF_TPD  = 2;
 
 localparam board_type = 8'h05;		  	// 00 for Metis, 01 for Hermes, 02 for Griffin, 03 for Angelia, and 05 for Orion
 parameter  Orion_version = 8'd22;			// FPGA code version
-parameter  beta_version = 8'd16;	// Should be 0 for official release
+parameter  beta_version = 8'd17;	// Should be 0 for official release
 parameter  protocol_version = 8'd44;	// openHPSDR protocol version implemented
 
 //--------------------------------------------------------------
@@ -1149,7 +1151,7 @@ sdr_send #(board_type, NR, master_clock, protocol_version) sdr_send_inst(
 	.High_Priority_to_PC_port(High_Priority_to_PC_port),			
 	.Rx0_port(Rx0_port),
 	.Mic_port(Mic_port),
-	.Wideband_ADC0_port(Wideband_ADC0_port),
+	.Wideband_ADC_port(Wideband_ADC0_port + Wideband_enable[1]),
 	.Wideband_packets_per_frame(Wideband_packets_per_frame),  
 	
 	//outputs
