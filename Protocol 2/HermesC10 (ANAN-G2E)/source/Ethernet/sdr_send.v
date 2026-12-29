@@ -52,7 +52,7 @@ module sdr_send(
 	input [15:0] High_Priority_to_PC_port,
 	input [15:0] Rx0_port,
 	input [15:0] Mic_port,
-	input [15:0] Wideband_ADC0_port,
+	input [15:0] Wideband_ADC_port,
 	input [7:0] Wideband_packets_per_frame,
 	output reg disc_run_enable,
 	output reg udp_tx_request,
@@ -250,7 +250,7 @@ always @(posedge tx_clock)
 			begin
 				udp_tx_length <= 16'd1024 + PC_LENGTH;				
 				udp_tx_request <= 1'b1;	
-				sdr_send_port <= Wideband_ADC0_port;
+				sdr_send_port <= Wideband_ADC_port;
 				WB_ack <= 1'b1; 			// ACK that we have seen the request
 				if (udp_tx_enable) begin
 					if (wideband_count == (Wideband_packets_per_frame - 8'd1)) begin 
