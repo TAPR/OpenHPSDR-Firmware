@@ -95,7 +95,15 @@ wire signed [3:0] phase_dither;  // TPDF: -4..+4
 // [2.1] TPDF generation (COMBINATIONAL - outside always block!)
 assign phase_dither = $signed(phase_lfsr[7:5]) - $signed(phase_lfsr[2:0]);
 
-wire [1:0] quadrant = phase[WP-1:WP-2];
+// Preserve the phase/sample pairing across the baseband input register.
+reg [WP-1:0] sampled_phase;
+reg signed [IN_WIDTH-1:0] sampled_i, sampled_q;
+always @(posedge clock) begin
+    sampled_phase <= phase;
+    sampled_i <= in_data_I;
+    sampled_q <= in_data_Q;
+end
+wire [1:0] quadrant = sampled_phase[WP-1:WP-2];
 reg signed [WR-1:0] X [0:STG-1];
 reg signed [WR-1:0] Y [0:STG-1];
 reg signed [WZ-1:0] Z [0:STG-1];
@@ -103,8 +111,8 @@ reg signed [WZ-1:0] Z [0:STG-1];
 //------------------------------------------------------------------------------
 // stage 0
 //------------------------------------------------------------------------------
-wire signed [WR-1:0] in_data_I_ext = {{2{in_data_I[IN_WIDTH-1]}}, in_data_I, {EXTRA_BITS{1'b0}}};
-wire signed [WR-1:0] in_data_Q_ext = {{2{in_data_Q[IN_WIDTH-1]}}, in_data_Q, {EXTRA_BITS{1'b0}}};
+wire signed [WR-1:0] in_data_I_ext = {{2{sampled_i[IN_WIDTH-1]}}, sampled_i, {EXTRA_BITS{1'b0}}};
+wire signed [WR-1:0] in_data_Q_ext = {{2{sampled_q[IN_WIDTH-1]}}, sampled_q, {EXTRA_BITS{1'b0}}};
 
 always @(posedge clock)
 begin
@@ -119,7 +127,7 @@ begin
     3: begin X[0] <=  in_data_I_ext + in_data_Q_ext;   Y[0] <= -in_data_I_ext + in_data_Q_ext; end
   endcase
 
-  Z[0] <= {~phase[WP-3], ~phase[WP-3], phase[WP-4:WP-WZ-1]};
+  Z[0] <= {~sampled_phase[WP-3], ~sampled_phase[WP-3], sampled_phase[WP-4:WP-WZ-1]};
 
   //advance NCO with phase dither
   phase <= 32'(phase + frequency + {{29{phase_dither[3]}}, phase_dither[3:0]});

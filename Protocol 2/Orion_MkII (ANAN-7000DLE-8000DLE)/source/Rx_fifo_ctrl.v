@@ -86,25 +86,31 @@ always @ (posedge clock)
 begin 
 
 if (reset) begin
+    data_avail1 <= 1'b0;
+    data_avail2 <= 1'b0;
+    data_avail3 <= 1'b0;
+    prevSync <= 1'b0;
 	fifo_clear <= 1'b1;
 	wrenable <= 1'b0;
 	state <= 0;
 end
 
 else begin 
-	if(spd_rdy && !data_avail1) begin
+	// A strobe during clear or release cannot start a word. Do not retain its low bytes
+    // and splice them onto the first sample accepted after FIFO clear.
+    if (state != 0 && state != 21 && spd_rdy && !data_avail1) begin
 		tmp_Sync_data_in_I <= Sync_data_in_I;
 		tmp_Sync_data_in_Q <= Sync_data_in_Q;
 		data_avail1 <= 1'b1;
 	end
 
-	if(spd_rdy2 && !data_avail2) begin
+	if (state != 0 && state != 21 && spd_rdy2 && !data_avail2) begin
 		tmp_data_in_I <= data_in_I;
 		tmp_data_in_Q <= data_in_Q;
 		data_avail2 <= 1'b1;
 	end
 
-	if(spd_rdy3 && !data_avail3) begin 													
+	if (state != 0 && state != 21 && spd_rdy3 && !data_avail3) begin
 		tmp_data_in_IDAC <= data_in_IDAC;
 		tmp_data_in_QDAC <= data_in_QDAC;
 		data_avail3 <= 1'b1;
@@ -114,12 +120,19 @@ else begin
 	
 	0:	begin
 			fifo_clear <= 1'b0;
-			state <= 1;
-		end 
+            state <= 21;
+        end
+
+    // DCFIFO synchronizes write-side clear. Leave one additional idle
+    // clock before accepting a full I/Q word so its marker is not lost.
+    21: state <= 1;
 	
 	1:	begin
 			if (prevSync != Sync) begin
 				prevSync <= Sync;
+                data_avail1 <= 1'b0;
+                data_avail2 <= 1'b0;
+                data_avail3 <= 1'b0;
 				fifo_clear <= 1'b1;
 				wrenable <= 1'b0;
 				state <= 0;

@@ -110,7 +110,11 @@ module C122_PLL (
 		altpll_component.clk0_phase_shift = "0",
 		altpll_component.compensate_clock = "CLK0",
 		altpll_component.inclk0_input_frequency = 8138,
+`ifdef ORION_MKIII
+		altpll_component.intended_device_family = "Cyclone IV E",
+`else
 		altpll_component.intended_device_family = "Cyclone IV GX",
+`endif
 		altpll_component.lpm_hint = "CBX_MODULE_PREFIX=C122_PLL",
 		altpll_component.lpm_type = "altpll",
 		altpll_component.operation_mode = "NORMAL",

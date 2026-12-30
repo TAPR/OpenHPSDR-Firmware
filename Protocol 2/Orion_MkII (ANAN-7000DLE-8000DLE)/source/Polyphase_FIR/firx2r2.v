@@ -164,8 +164,8 @@ module firX2R2 (
          wstate <= 0;
          waddr <= 0;
          raddr <= 0;
-         Racc <= 0;
-         Iacc <= 0;		
+
+
       end 
       else
       begin 
@@ -175,19 +175,8 @@ module firX2R2 (
             waddr <= waddr + 1'd1;
             raddr <= waddr;
          end
-         if (x_avail)
-         begin
+         if (x_avail) begin
             wstate <= wstate + 1'd1;
-            case (wstate)
-               0: begin                                          // wait for the first x input
-                     Racc <= RaccAa_ext + RaccAb_ext;    // add accumulators from 'a' and 'b' FIRs
-                     Iacc <= IaccAa_ext + IaccAb_ext;
-                  end
-               1: begin                                          // wait for the next x input
-                     Racc <= Racc + RaccBa_ext + RaccBb_ext;
-                     Iacc <= Iacc + IaccBa_ext + IaccBb_ext;
-                  end
-            endcase
          end
       end
    end
@@ -198,7 +187,25 @@ module firX2R2 (
    assign weB = (x_avail && wstate == 1);
 
    // at end of sequence indicate new data is available
-   assign y_avail = (wstate == 2);
+   // The banks now return the accumulated value one clock later. Delay the
+   // two combining strobes and the valid pulse, not the RAM write schedule.
+   reg take_a = 0, take_b = 0, result_valid = 0;
+   always @(posedge clock) begin
+      take_a <= !reset && weA;
+      take_b <= !reset && weB;
+      result_valid <= !reset && (wstate == 2);
+      if (reset) begin
+         Racc <= 0;
+         Iacc <= 0;
+      end else if (take_a) begin
+         Racc <= RaccAa_ext + RaccAb_ext;
+         Iacc <= IaccAa_ext + IaccAb_ext;
+      end else if (take_b) begin
+         Racc <= Racc + RaccBa_ext + RaccBb_ext;
+         Iacc <= Iacc + IaccBa_ext + IaccBb_ext;
+      end
+   end
+   assign y_avail = result_valid;
 	
    // Dual bank polyphase decimate by 2 FIR. Note that second bank needs a RAM write offset of TAPS.
 
@@ -238,7 +245,7 @@ module fir256a(
    wire signed [INBITS-1:0] q_real, q_imag;
    wire signed [COEFBITS-1:0] coef;
    reg signed  [COEFBITS-1:0] reg_coef;
-   reg signed  [41:0] Rmult, Imult;
+   wire signed [41:0] Rmult, Imult;
    reg [ADDRBITS:0] counter;
    reg [ADDRBITS-1:0] read_address;
 	
@@ -248,28 +255,29 @@ module fir256a(
    firromHa roma (caddr, clock, coef);
    firram48 rama (clock, {x_real, x_imag}, read_address, waddr, we, q);
 
-   always @(posedge clock)
-   begin
-      if(reset) begin
-         Rmult <= 0; Imult <= 0; Raccum <= 0; Iaccum <= 0;
-      end 
-      else if (we) begin
+   wire step = !we && (counter < TAPS[ADDRBITS:0] + 7'd1);
+   fir_product mult_r(clock, reset, step, q_real, reg_coef, Rmult);
+   fir_product mult_i(clock, reset, step, q_imag, reg_coef, Imult);
+   reg clear_acc = 1, add_acc = 0;
+   always @(posedge clock) begin
+      clear_acc <= reset || we;
+      add_acc <= step;
+      if (reset || clear_acc) begin
+         Raccum <= 0;
+         Iaccum <= 0;
+      end else if (add_acc) begin
+         Raccum <= Raccum + Rmult[39:16] + Rmult[15];
+         Iaccum <= Iaccum + Imult[39:16] + Imult[15];
+      end
+   end
+
+   always @(posedge clock) begin
+      if (!reset) begin
+      if (we) begin
          counter <= TAPS[ADDRBITS:0] + 7'd3;
          read_address <= raddr;
          caddr <= 1'd0;
-         Raccum <= 0; Iaccum <= 0;
-      end
-      else begin
-         if (counter < (TAPS[ADDRBITS:0]) + 7'd1) begin
-            Rmult <= q_real * reg_coef;
-            Imult <= q_imag * reg_coef;
-            
-            // [1.1] Round-to-nearest: extract bits [39:16] and add rounding bit [15]
-            // This prevents DC spur and improves SNR by ~3 dB vs simple truncation
-            Raccum <= Raccum + Rmult[39:16] + Rmult[15];
-            Iaccum <= Iaccum + Imult[39:16] + Imult[15];
-         end
-         if (counter > 0) begin
+      end else if (counter > 0) begin
             counter <= counter - 1'd1;
             read_address <= read_address - 1'd1;
             caddr <= caddr + 1'd1;
@@ -309,7 +317,7 @@ module fir256b(
    wire signed [INBITS-1:0] q_real, q_imag;
    wire signed [COEFBITS-1:0] coef;
    reg signed  [COEFBITS-1:0] reg_coef;
-   reg signed  [41:0] Rmult, Imult;
+   wire signed [41:0] Rmult, Imult;
    reg [ADDRBITS:0] counter;
    reg [ADDRBITS-1:0] read_address;
 	
@@ -320,27 +328,29 @@ module fir256b(
    firromHb romb (caddr, clock, coef);
    firram48 ramb (clock, {x_real, x_imag}, read_address, waddr, we, q);
 
-   always @(posedge clock)
-   begin
-      if(reset) begin
-         Rmult <= 0; Imult <= 0; Raccum <= 0; Iaccum <= 0;
-      end 
-      else if (we) begin
+   wire step = !we && (counter < TAPS[ADDRBITS:0] + 7'd1);
+   fir_product mult_r(clock, reset, step, q_real, reg_coef, Rmult);
+   fir_product mult_i(clock, reset, step, q_imag, reg_coef, Imult);
+   reg clear_acc = 1, add_acc = 0;
+   always @(posedge clock) begin
+      clear_acc <= reset || we;
+      add_acc <= step;
+      if (reset || clear_acc) begin
+         Raccum <= 0;
+         Iaccum <= 0;
+      end else if (add_acc) begin
+         Raccum <= Raccum + Rmult[39:16] + Rmult[15];
+         Iaccum <= Iaccum + Imult[39:16] + Imult[15];
+      end
+   end
+
+   always @(posedge clock) begin
+      if (!reset) begin
+      if (we) begin
          counter <= TAPS[ADDRBITS:0] + 7'd3;
          read_address <= raddr;
          caddr <= 1'd0;
-         Raccum <= 0; Iaccum <= 0;
-      end
-      else begin
-         if (counter < (TAPS[ADDRBITS:0]) + 7'd1) begin
-            Rmult <= q_real * reg_coef;
-            Imult <= q_imag * reg_coef;
-            
-            // [1.1] Round-to-nearest: extract bits [39:16] and add rounding bit [15]
-            Raccum <= Raccum + Rmult[39:16] + Rmult[15];
-            Iaccum <= Iaccum + Imult[39:16] + Imult[15];
-         end
-         if (counter > 0) begin
+      end else if (counter > 0) begin
             counter <= counter - 1'd1;
             read_address <= read_address - 1'd1;
             caddr <= caddr + 1'd1;
@@ -380,7 +390,7 @@ module fir256c(
    wire signed [INBITS-1:0] q_real, q_imag;
    wire signed [COEFBITS-1:0] coef;
    reg signed  [COEFBITS-1:0] reg_coef;
-   reg signed  [41:0] Rmult, Imult;
+   wire signed [41:0] Rmult, Imult;
    reg [ADDRBITS:0] counter;
    reg [ADDRBITS-1:0] read_address;
 	
@@ -391,27 +401,29 @@ module fir256c(
    firromHc romc (caddr, clock, coef);
    firram48 ramc (clock, {x_real, x_imag}, read_address, waddr, we, q);
 
-   always @(posedge clock)
-   begin
-      if(reset) begin
-         Rmult <= 0; Imult <= 0; Raccum <= 0; Iaccum <= 0;
-      end 
-      else if (we) begin
+   wire step = !we && (counter < TAPS[ADDRBITS:0] + 7'd1);
+   fir_product mult_r(clock, reset, step, q_real, reg_coef, Rmult);
+   fir_product mult_i(clock, reset, step, q_imag, reg_coef, Imult);
+   reg clear_acc = 1, add_acc = 0;
+   always @(posedge clock) begin
+      clear_acc <= reset || we;
+      add_acc <= step;
+      if (reset || clear_acc) begin
+         Raccum <= 0;
+         Iaccum <= 0;
+      end else if (add_acc) begin
+         Raccum <= Raccum + Rmult[39:16] + Rmult[15];
+         Iaccum <= Iaccum + Imult[39:16] + Imult[15];
+      end
+   end
+
+   always @(posedge clock) begin
+      if (!reset) begin
+      if (we) begin
          counter <= TAPS[ADDRBITS:0] + 7'd3;
          read_address <= raddr;
          caddr <= 1'd0;
-         Raccum <= 0; Iaccum <= 0;
-      end
-      else begin
-         if (counter < (TAPS[ADDRBITS:0]) + 7'd1) begin
-            Rmult <= q_real * reg_coef;
-            Imult <= q_imag * reg_coef;
-            
-            // [1.1] Round-to-nearest: extract bits [39:16] and add rounding bit [15]
-            Raccum <= Raccum + Rmult[39:16] + Rmult[15];
-            Iaccum <= Iaccum + Imult[39:16] + Imult[15];
-         end
-         if (counter > 0) begin
+      end else if (counter > 0) begin
             counter <= counter - 1'd1;
             read_address <= read_address - 1'd1;
             caddr <= caddr + 1'd1;
@@ -451,7 +463,7 @@ module fir256d(
    wire signed [INBITS-1:0] q_real, q_imag;
    wire signed [COEFBITS-1:0] coef;
    reg signed  [COEFBITS-1:0] reg_coef;
-   reg signed  [41:0] Rmult, Imult;
+   wire signed [41:0] Rmult, Imult;
    reg [ADDRBITS:0] counter;
    reg [ADDRBITS-1:0] read_address;
 	
@@ -462,27 +474,29 @@ module fir256d(
    firromHd romd (caddr, clock, coef);
    firram48 ramd (clock, {x_real, x_imag}, read_address, waddr, we, q);
 
-   always @(posedge clock)
-   begin
-      if(reset) begin
-         Rmult <= 0; Imult <= 0; Raccum <= 0; Iaccum <= 0;
-      end 
-      else if (we) begin
+   wire step = !we && (counter < TAPS[ADDRBITS:0] + 7'd1);
+   fir_product mult_r(clock, reset, step, q_real, reg_coef, Rmult);
+   fir_product mult_i(clock, reset, step, q_imag, reg_coef, Imult);
+   reg clear_acc = 1, add_acc = 0;
+   always @(posedge clock) begin
+      clear_acc <= reset || we;
+      add_acc <= step;
+      if (reset || clear_acc) begin
+         Raccum <= 0;
+         Iaccum <= 0;
+      end else if (add_acc) begin
+         Raccum <= Raccum + Rmult[39:16] + Rmult[15];
+         Iaccum <= Iaccum + Imult[39:16] + Imult[15];
+      end
+   end
+
+   always @(posedge clock) begin
+      if (!reset) begin
+      if (we) begin
          counter <= TAPS[ADDRBITS:0] + 7'd3;
          read_address <= raddr;
          caddr <= 1'd0;
-         Raccum <= 0; Iaccum <= 0;
-      end
-      else begin
-         if (counter < (TAPS[ADDRBITS:0]) + 7'd1) begin
-            Rmult <= q_real * reg_coef;
-            Imult <= q_imag * reg_coef;
-            
-            // [1.1] Round-to-nearest: extract bits [39:16] and add rounding bit [15]
-            Raccum <= Raccum + Rmult[39:16] + Rmult[15];
-            Iaccum <= Iaccum + Imult[39:16] + Imult[15];
-         end
-         if (counter > 0) begin
+      end else if (counter > 0) begin
             counter <= counter - 1'd1;
             read_address <= read_address - 1'd1;
             caddr <= caddr + 1'd1;
@@ -491,4 +505,25 @@ module fir256d(
          end
       end
    end
+endmodule
+
+// A signed 24x18 product is the sum of a signed high product (bits
+// 23:17) and a positive low operand (16:0) times the signed coefficient.
+// Register the DSP outputs before the adder. Both halves hold on a stall.
+module fir_product(input clock, reset, step,
+                   input signed [23:0] sample_data,
+                   input signed [17:0] coefficient,
+                   output reg signed [41:0] product);
+    reg signed [24:0] hi;
+    reg signed [35:0] lo;
+    always @(posedge clock) begin
+        if (reset) begin
+            hi <= 0;
+            lo <= 0;
+        end else if (step) begin
+            hi <= $signed(sample_data[23:17]) * coefficient;
+            lo <= $signed({1'b0,sample_data[16:0]}) * coefficient;
+        end
+        product <= {hi,17'b0} + {{6{lo[35]}},lo};
+    end
 endmodule

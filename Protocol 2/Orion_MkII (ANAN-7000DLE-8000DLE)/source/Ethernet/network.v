@@ -134,7 +134,8 @@ wire eeprom_ready;
 wire clock_2_5MHz;
 wire [1:0] phy_speed;
 wire phy_duplex;
-wire phy_connected = phy_duplex && (phy_speed[1] != phy_speed[0]); 
+// The RGMII datapath is gigabit-only. Do not claim 100BASE-TX works.
+wire phy_connected = phy_duplex && (phy_speed == 2'b10);
 assign dhcp_timeout = (dhcp_seconds_timer == 15);
 
 
@@ -173,6 +174,9 @@ reg [17:0] dhcp_renew_timer;  // holds number of seconds before DHCP IP address 
 reg [3:0] dhcp_seconds_timer;   // number of seconds since the DHCP request started
 
 //reset all child modules
+wire tx_pll_locked;
+wire mgmt_locked;
+sync #(.DEPTH(3)) lock_sync(.clock(clock_2_5MHz), .sig_in(tx_pll_locked), .sig_out(mgmt_locked));
 wire rx_reset, tx_reset;
 sync sync_inst1(.clock(rx_clock), .sig_in(state <= ST_PHY_SETTLE), .sig_out(rx_reset));  
 sync sync_inst2(.clock(tx_clock), .sig_in(state <= ST_PHY_SETTLE), .sig_out(tx_reset));  
@@ -187,7 +191,7 @@ always @(negedge clock_2_5MHz) begin
   case (state)
     //set eeprom read request
     ST_START: begin
-      state <= ST_EEPROM_START;
+      if (mgmt_locked) state <= ST_EEPROM_START;
     end
     //clear eeprom read request
     ST_EEPROM_START:
@@ -225,7 +229,7 @@ always @(negedge clock_2_5MHz) begin
           state <= ST_DHCP_REQUEST;
         end
       end
-      dhcp_timer <= dhcp_timer - 22'b1;   //no time out yet, count down
+      else dhcp_timer <= dhcp_timer - 22'd1; // preserve reload on entry to DHCP
     end
 
     // send initial dhcp discover and request on power up
@@ -635,8 +639,8 @@ icmp icmp_inst (
   .length(icmp_length),
   .dst_unreachable(dst_unreachable),
 
-  .remote_mac(remote_mac_sync),
-  .remote_ip(remote_ip_sync),
+  .remote_mac(remote_mac), // ICMP saves addresses on rx_clock
+  .remote_ip(remote_ip),
   .reset(tx_reset), 
   .rx_clock(rx_clock),  
   .rx_data(rx_data),
@@ -716,6 +720,8 @@ reg  [31:0] disc_destination_ip;
 reg  [15:0] disc_destination_port;
 
 
+wire run_tx;
+sync run_to_tx (.clock(tx_clock), .sig_in(run), .sig_out(run_tx));
 sync_pulse remote_ip_sync_i     (.clock(tx_clock), .sig_in(remote_ip_valid),       .sig_out(remote_ip_valid_sync));
 sync_pulse remote_mac_sync_i    (.clock(tx_clock), .sig_in(remote_mac_valid),      .sig_out(remote_mac_valid_sync));
 sync_pulse udp_destination_sync (.clock(tx_clock), .sig_in(udp_destination_valid), .sig_out(udp_destination_valid_sync));
@@ -729,7 +735,7 @@ always @(posedge tx_clock) begin
   end
 
   if (udp_destination_valid_sync) begin
-    if (~run) begin
+    if (~run_tx) begin
       run_destination_ip <= udp_destination_ip;
       run_destination_mac <= udp_destination_mac;
       run_destination_port <= udp_destination_port;
@@ -740,14 +746,13 @@ always @(posedge tx_clock) begin
     remote_mac_sync <= remote_mac;
   end
 
-  if (remote_ip_valid) begin
+  if (remote_ip_valid_sync) begin // RX sends a toggle, not a level
     remote_ip_sync <= remote_ip;
   end
 
 end
 
 
-wire tx_pll_locked;
 tx_pll	tx_pll_inst (
 	.areset (1'b0),
 	.inclk0 (PHY_CLK125),

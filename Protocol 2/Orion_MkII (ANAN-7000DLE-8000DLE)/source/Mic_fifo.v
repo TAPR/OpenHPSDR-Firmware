@@ -89,7 +89,11 @@ module Mic_fifo (
 				.wrusedw ());
 	defparam
 		dcfifo_mixed_widths_component.add_usedw_msb_bit = "ON",
+`ifdef ORION_MKIII
+		dcfifo_mixed_widths_component.intended_device_family = "Cyclone IV E",
+`else
 		dcfifo_mixed_widths_component.intended_device_family = "Cyclone IV GX",
+`endif
 		dcfifo_mixed_widths_component.lpm_numwords = 1024,
 		dcfifo_mixed_widths_component.lpm_showahead = "OFF",
 		dcfifo_mixed_widths_component.lpm_type = "dcfifo_mixed_widths",

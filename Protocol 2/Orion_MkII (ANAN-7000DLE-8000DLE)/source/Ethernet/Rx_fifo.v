@@ -105,7 +105,11 @@ module Rx_fifo (
 				.eccstatus ());
 	defparam
 		dcfifo_component.add_usedw_msb_bit = "ON",
+`ifdef ORION_MKIII
+		dcfifo_component.intended_device_family = "Cyclone IV E",
+`else
 		dcfifo_component.intended_device_family = "Cyclone IV GX",
+`endif
 		dcfifo_component.lpm_numwords = 4096,
 		dcfifo_component.lpm_showahead = "OFF",
 		dcfifo_component.lpm_type = "dcfifo",
@@ -113,10 +117,10 @@ module Rx_fifo (
 		dcfifo_component.lpm_widthu = 13,
 		dcfifo_component.overflow_checking = "ON",
 		dcfifo_component.rdsync_delaypipe = 4,
-		dcfifo_component.read_aclr_synch = "OFF",
+		dcfifo_component.read_aclr_synch = "ON",
 		dcfifo_component.underflow_checking = "ON",
 		dcfifo_component.use_eab = "ON",
-		dcfifo_component.write_aclr_synch = "OFF",
+		dcfifo_component.write_aclr_synch = "ON",
 		dcfifo_component.wrsync_delaypipe = 4;
 
 

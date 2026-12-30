@@ -119,7 +119,11 @@ module PLL_IF (
 		altpll_component.clk0_divide_by = 1,
 		altpll_component.clk0_duty_cycle = 50,
 		altpll_component.clk0_multiply_by = 1,
-		altpll_component.clk0_phase_shift = "1017",
+`ifdef ORION_MKIII
+		altpll_component.clk0_phase_shift = "2645",
+`else
+		altpll_component.clk0_phase_shift = "2034",
+`endif
 		altpll_component.clk1_divide_by = 10,
 		altpll_component.clk1_duty_cycle = 50,
 		altpll_component.clk1_multiply_by = 1,
@@ -134,7 +138,11 @@ module PLL_IF (
 		altpll_component.clk3_phase_shift = "0",
 		altpll_component.compensate_clock = "CLK0",
 		altpll_component.inclk0_input_frequency = 8138,
+`ifdef ORION_MKIII
+		altpll_component.intended_device_family = "Cyclone IV E",
+`else
 		altpll_component.intended_device_family = "Cyclone IV GX",
+`endif
 		altpll_component.lpm_hint = "CBX_MODULE_PREFIX=PLL_IF",
 		altpll_component.lpm_type = "altpll",
 		altpll_component.operation_mode = "NORMAL",
@@ -264,7 +272,7 @@ endmodule
 // Retrieval info: PRIVATE: OUTPUT_FREQ_UNIT3 STRING "MHz"
 // Retrieval info: PRIVATE: PHASE_RECONFIG_FEATURE_ENABLED STRING "1"
 // Retrieval info: PRIVATE: PHASE_RECONFIG_INPUTS_CHECK STRING "0"
-// Retrieval info: PRIVATE: PHASE_SHIFT0 STRING "45.00000000"
+// Retrieval info: PRIVATE: PHASE_SHIFT0 STRING "90.00000000"
 // Retrieval info: PRIVATE: PHASE_SHIFT1 STRING "0.00000000"
 // Retrieval info: PRIVATE: PHASE_SHIFT2 STRING "180.00000000"
 // Retrieval info: PRIVATE: PHASE_SHIFT3 STRING "0.00000000"
@@ -316,7 +324,7 @@ endmodule
 // Retrieval info: CONSTANT: CLK0_DIVIDE_BY NUMERIC "1"
 // Retrieval info: CONSTANT: CLK0_DUTY_CYCLE NUMERIC "50"
 // Retrieval info: CONSTANT: CLK0_MULTIPLY_BY NUMERIC "1"
-// Retrieval info: CONSTANT: CLK0_PHASE_SHIFT STRING "1017"
+// Retrieval info: CONSTANT: CLK0_PHASE_SHIFT STRING "2034"
 // Retrieval info: CONSTANT: CLK1_DIVIDE_BY NUMERIC "10"
 // Retrieval info: CONSTANT: CLK1_DUTY_CYCLE NUMERIC "50"
 // Retrieval info: CONSTANT: CLK1_MULTIPLY_BY NUMERIC "1"

@@ -818,6 +818,9 @@ module Orion(
   output DEBUG_LED7,
   output DEBUG_LED8,
   output DEBUG_LED9,
+`ifdef ORION_MKIII
+  output DEBUG_LED10
+`else
   output DEBUG_LED10,
   output DEBUG_LED11,             
   output DEBUG_LED12,
@@ -828,33 +831,20 @@ module Orion(
   output DEBUG_LED17,
   output DEBUG_LED18,
   output DEBUG_LED19,
-  output DEBUG_LED20,
-  //output LED_D23,
-  //output LED_D47,
- 
-	// RAM
-  output wire RAM_A0,
-  output wire RAM_A1,
-  output wire RAM_A2,
-  output wire RAM_A3,
-  output wire RAM_A4,
-  output wire RAM_A5,
-  output wire RAM_A6,
-  output wire RAM_A7,
-  output wire RAM_A8,
-  output wire RAM_A9,
-  output wire RAM_A10,
-  output wire RAM_A11,
-  output wire RAM_A12,
-  output wire RAM_A13  
+  output DEBUG_LED20
+`endif
 );
 
 // Refactored by Yurij-eu2av: named constants for repeated magic numbers
 localparam OFFSET_BINARY_HALF   = 16'd32768;
 localparam FULLSCALE_16BIT      = 17'd65536;
 localparam CLIP_MAX_17BIT       = 17'd65535;
-localparam FIFO_READY_THRESHOLD = 12'd2047;
+localparam FIFO_READY_THRESHOLD = 13'd2047;
+`ifdef ORION_MKIII
+localparam LED_MAX_POSN         = 5'h09; // 10 LED pads on the EP4CE board
+`else
 localparam LED_MAX_POSN         = 5'h13;
+`endif
 localparam HW_TIMEOUT_COUNT     = 28'd250_000_000;
 
 assign USEROUT0 = run ? Open_Collector[1] : 1'b0;					
@@ -865,21 +855,7 @@ assign USEROUT4 = run ? Open_Collector[5] : 1'b0;
 assign USEROUT5 = run ? Open_Collector[6] : 1'b0; 
 assign USEROUT6 = run ? Open_Collector[7] : 1'b0; 
 
-assign RAM_A0  = 0;
-assign RAM_A1  = 0;
-assign RAM_A2  = 0;
-assign RAM_A3  = 0;
-assign RAM_A4  = 0;
-assign RAM_A5  = 0;
-assign RAM_A6  = 0;
-assign RAM_A7  = 0;
-assign RAM_A8  = 0;
-assign RAM_A9  = 0;
-assign RAM_A10  = 0;
-assign RAM_A11  = 0;
-assign RAM_A12  = 0;
-assign RAM_A13  = 0;
-
+// No RAM controller. Leave unassigned pads in their reserved input state.
 assign PGA = 0;								// 1 = gain of 3dB, 0 = gain of 0dB
 assign PGA_2 = 0;
 assign SHDN = 1'b0;				   		// normal LTC2208 operation
@@ -920,30 +896,32 @@ wire C122_rst;
 assign IF_rst = !network_state;  // hold code in reset until Ethernet code is running.
 assign PHY_RESET_N = 1'b1;
 
-// transfer IF_rst to 122.88MHz clock domain to generate C122_rst
-cdc_sync #(1)
-	reset_C122 (.siga(IF_rst), .rstb(IF_rst), .clkb(C122_clk), .sigb(C122_rst)); // 122.88MHz clock domain reset
+// Each side of the control handshakes must leave reset in its own clock.
+wire rx_control_rst;
+wire radio_reset_request = IF_rst || !IF_locked;
+orion_reset_release reset_C122 (.request(radio_reset_request), .clock(C122_clk), .active(C122_rst));
+orion_reset_release reset_Alex (.request(radio_reset_request), .clock(CBCLK), .active(SPI_Alex_rst));
+orion_reset_release reset_rx_control (.request(radio_reset_request), .clock(rx_clock), .active(rx_control_rst));
 
-cdc_sync #(1)
-	reset_Alex (.siga(IF_rst), .rstb(IF_rst), .clkb(CBCLK), .sigb(SPI_Alex_rst));  // SPI_clk domain reset
-	
 // Deadman timer - clears run if HW_timer_enable and no C&C commands received for ~2 seconds.
 
 wire timer_reset = (HW_reset1 | HW_reset2 | HW_reset3 | HW_reset4);
 
-reg [27:0] sec_count;
-wire HW_timeout;
-always @ (posedge rx_clock)
-begin
-	if (HW_timer_enable) begin
-		if (timer_reset) sec_count <= 28'b0;
-		else if (sec_count < HW_TIMEOUT_COUNT) 	// approx 2 secs. // Yurij-eu2av
-			sec_count <= sec_count + 28'b1;
-	end
-	else sec_count <= 28'd0;
+// Record the threshold on the last increment. This keeps the watchdog
+// at exactly 250M RX clocks and removes its comparator from the packet
+// decoder enable path.
+reg [27:0] sec_count = 0;
+reg HW_timeout = 0;
+always @(posedge rx_clock) begin
+    if (!HW_timer_enable || timer_reset) begin
+        sec_count <= 28'd0;
+        HW_timeout <= 1'b0;
+    end else if (!HW_timeout) begin
+        sec_count <= sec_count + 28'd1;
+        HW_timeout <= (sec_count == HW_TIMEOUT_COUNT - 28'd1);
+    end
 end
 
- assign HW_timeout = (sec_count >= HW_TIMEOUT_COUNT) ? 1'd1 : 1'd0; // Yurij-eu2av
 
 
 //---------------------------------------------------------
@@ -961,7 +939,7 @@ wire IF_locked;
 //wire C122_cbrise;
 wire _122_90;
 
-// Generate _122_90 (122.88Mhz 90deg) CMCLK (12.288MHz), CBCLK(3.072MHz) and CLRCLK (48kHz) from 122.88MHz using PLL
+// Generate the DAC, master, bit and word clocks. The DAC phase depends on the project revision.
 // NOTE: CBCLK is generated at 180 degs, as in P1: so that LRCLK occurs on negative edge of BCLK
 PLL_IF PLL_IF_inst (.inclk0(C122_clk), .c0(_122_90), .c1(CMCLK), .c2(CBCLK), .c3(CLRCLK), .locked(IF_locked));
 //pulsegen pulse  (.sig(CBCLK), .rst(IF_rst), .clk(!CMCLK), .pulse(C122_cbrise));  // pulse on rising edge of BCLK for Rx/Tx frequency calculations
@@ -1234,7 +1212,7 @@ endgenerate
 wire 			Rx_fifo_wreq[0:NR-1];
 wire  [8:0] Rx_fifo_data[0:NR-1];
 wire        Rx_fifo_full[0:NR-1];
-wire [11:0] Rx_used[0:NR-1];
+wire [12:0] Rx_used[0:NR-1]; // preserve the extra full-count bit (4096)
 wire        Rx_fifo_clr[0:NR-1];
 wire [NR-1:0] Rx_fifo_empty;
 wire 			write_enable;
@@ -1262,7 +1240,7 @@ cdc_sync #(16) C122_EnableRx0_15_sync  (.siga({EnableRx8_15,EnableRx0_7}), .rstb
 							.Sync_data_in_I(rx_I[0]), .Sync_data_in_Q(rx_Q[0]), .Sync(C122_SyncRx[0][1]), .ps(C122_run ? (C122_RxADC[1] == 8'd2) : 1'b0)); // Yurij eu2av: Cold boot PSA init fix
 
 		always @ (posedge tx_clock)    
-			fifo_ready[0] = (Rx_used[0] > FIFO_READY_THRESHOLD) ? 1'b1 : 1'b0;  // used to signal that fifo has enough data to send to PC
+			fifo_ready[0] <= (Rx_used[0] > FIFO_READY_THRESHOLD) ? 1'b1 : 1'b0;  // used to signal that fifo has enough data to send to PC
 
 // When Mux first set, inhibit fifo write then wait for PHY to be looking for more Rx0 data to ensure there is no data in transit.
 // Then reset fifo then wait for 48 to 8 converter to be looking for Rx0 DDC data at first byte. Then enable write to fifo again.
@@ -1286,7 +1264,7 @@ for (d = 1 ; d < NR; d++)
 							.Sync_data_in_I(rx_I[d]), .Sync_data_in_Q(rx_Q[d]), .Sync(1'b0));
 
 		always @ (posedge tx_clock)    
-			fifo_ready[d] = (Rx_used[d] > FIFO_READY_THRESHOLD) ? 1'b1 : 1'b0;  // used to signal that fifo has enough data to send to PC
+			fifo_ready[d] <= (Rx_used[d] > FIFO_READY_THRESHOLD) ? 1'b1 : 1'b0;  // used to signal that fifo has enough data to send to PC
 	end
 endgenerate
 
@@ -1404,24 +1382,23 @@ end
 // Each uniform is +/-8 LSB, the resulting triangular PDF is approx +/-16 LSB, mean = 0.
 wire signed [4:0] u1 = $signed({1'b0, lfsr_wb[3:0]}) - 5'sd8;
 wire signed [4:0] u2 = $signed({1'b0, lfsr_wb[7:4]}) - 5'sd8;
-wire signed [4:0] dither_wb = u1 + u2;
+// Sample the input selector with its dither. The 16-bit registered
+// stream feeds a free-running spectrum capture at one sample per clock.
+reg signed [4:0] dither_wb;
+reg signed [15:0] wb_in;
+reg signed [16:0] wb_sum;
+always @(posedge C122_clk) begin
+    wb_in <= Wideband_enable[0] ? temp_ADC[0][0] : temp_ADC[0][1];
+    dither_wb <= u1 + u2;
+    wb_sum <= $signed({wb_in[15],wb_in}) + $signed({{12{dither_wb[4]}},dither_wb});
+end
 
 localparam signed [15:0] MAX_16 = 16'sd32767;
 localparam signed [15:0] MIN_16 = 16'sh8000; // -32768
 
 // Dither + hard clip for ADC0
-wire signed [16:0] sum_adc0 = $signed(temp_ADC[0][0]) + $signed({{12{dither_wb[4]}}, dither_wb});
-wire signed [15:0] dithered_ADC0 = (sum_adc0 > MAX_16) ? MAX_16 :
-                                   (sum_adc0 < MIN_16) ? MIN_16 :
-                                   sum_adc0[15:0];
-
-// Dither + hard clip for ADC1
-wire signed [16:0] sum_adc1 = $signed(temp_ADC[0][1]) + $signed({{12{dither_wb[4]}}, dither_wb});
-wire signed [15:0] dithered_ADC1 = (sum_adc1 > MAX_16) ? MAX_16 :
-                                   (sum_adc1 < MIN_16) ? MIN_16 :
-                                   sum_adc1[15:0];
-
-wire [15:0] Wideband_source = Wideband_enable[0] ? dithered_ADC0 : dithered_ADC1;	// select dithered Wideband data source ADC0 or ADC1
+wire [15:0] Wideband_source = (wb_sum > MAX_16) ? MAX_16 :
+                              (wb_sum < MIN_16) ? MIN_16 : wb_sum[15:0];
 
 SP_fifo  SPF (.aclr(!wideband), .wrclk (C122_clk), .rdclk(tx_clock), 
              .wrreq (sp_fifo_wrreq), .data ({Wideband_source[7:0], Wideband_source[15:8]}), .rdreq (sp_fifo_rdreq),
@@ -1735,10 +1712,10 @@ always @(*) begin
     endcase
 end
 
-always @ (posedge _122_90)
+always @ (posedge C122_clk)
     C122_cordic_i_out_pipe <= C122_cordic_i_out;
 
-always @ (posedge _122_90) begin
+always @ (posedge C122_clk) begin
     // Apply rounding and form 16-bit output
     // {slice + round_bit, 2'b00}
     temp_DACD <= {ps_slice + ps_round_bit, 2'b00};
@@ -1863,12 +1840,12 @@ genvar c;
 	
 	// Move RxADC[n] to C122 clock domain
 	cdc_mcp_3stage #(16) ADC_select
-	(.a_rst(C122_rst), .a_clk(rx_clock), .a_data(RxADC[c]), .a_data_rdy(Rx_data_ready), .b_rst(C122_rst), .b_clk(C122_clk), .b_data(C122_RxADC[c]));
+	(.a_rst(rx_control_rst), .a_clk(rx_clock), .a_data(RxADC[c]), .a_data_rdy(Rx_data_ready), .b_rst(C122_rst), .b_clk(C122_clk), .b_data(C122_RxADC[c]));
 
 
 	// Move Rx[n] sample rate to C122 clock domain
 	cdc_mcp_3stage #(16) S_rate
-	(.a_rst(C122_rst), .a_clk(rx_clock), .a_data(RxSampleRate[c]), .a_data_rdy(Rx_data_ready), .b_rst(C122_rst), .b_clk(C122_clk), .b_data(C122_SampleRate[c]));
+	(.a_rst(rx_control_rst), .a_clk(rx_clock), .a_data(RxSampleRate[c]), .a_data_rdy(Rx_data_ready), .b_rst(C122_rst), .b_clk(C122_clk), .b_data(C122_SampleRate[c]));
 
 	// move Rx phase words to C122 clock domain
 	cdc_sync #(32) Rx_freqX
@@ -1925,7 +1902,7 @@ endgenerate
 	// only using Rx0 and Rx1 Sync for now so can use simpler code
 	// Move SyncRx[n] into C122 clock domain
 	cdc_mcp_3stage #(8) SyncRx_inst
-	(.a_rst(C122_rst), .a_clk(rx_clock), .a_data(SyncRx[0]), .a_data_rdy(Rx_data_ready), .b_rst(C122_rst), .b_clk(C122_clk), .b_data(C122_SyncRx[0]));
+	(.a_rst(rx_control_rst), .a_clk(rx_clock), .a_data(SyncRx[0]), .a_data_rdy(Rx_data_ready), .b_rst(C122_rst), .b_clk(C122_clk), .b_data(C122_SyncRx[0]));
 	
 	
 //---------------------------------------------------------
@@ -2021,10 +1998,19 @@ cpl_cordic # (.IN_WIDTH(17))
         = cos(f1 + f2) + j sin(f1 + f2)
 */
 
-always @ (posedge _122_90)
-begin
- 	   DACD <= debounce_IO5 ? (OFFSET_BINARY_HALF + temp_DACD) : 16'b0; 				// convert to 16-bit offset binary format and assign to DACD
-		//DACD <= {C122_cordic_i_out[22], ~C122_cordic_i_out[21:7]};  // convert top 16-bits to offset binary for TxDAC
+// Keep PureSignal feedback in C122. Cross on the falling edge of the revision-specific DAC clock.
+reg [15:0] dac_bridge;
+`ifdef ORION_MKIII
+(* maxfan = 4 *) reg dac_enable = 1'b0;
+`else
+reg dac_enable = 1'b0;
+`endif
+always @(negedge _122_90) begin
+    dac_bridge <= temp_DACD;
+    dac_enable <= debounce_IO5;
+end
+always @(posedge _122_90) begin
+    DACD <= dac_enable ? {~dac_bridge[15],dac_bridge[14:0]} : 16'b0;
 end
 
 
@@ -2356,16 +2342,16 @@ assign  DITH_2 = dither[1];
 
 // transfer C&C data in rx_clock domain, on strobe, into relevant clock domains
 cdc_mcp_3stage #(32) Tx1_freq 
- (.a_rst(C122_rst), .a_clk(rx_clock), .a_data(Tx0_frequency), .a_data_rdy(Alex_data_ready), .b_rst(C122_rst), .b_clk(C122_clk), .b_data(C122_frequency_HZ_Tx));
+ (.a_rst(rx_control_rst), .a_clk(rx_clock), .a_data(Tx0_frequency), .a_data_rdy(Alex_data_ready), .b_rst(C122_rst), .b_clk(C122_clk), .b_data(C122_frequency_HZ_Tx));
  
 // move Mux data into C122_clk domain
 wire [7:0]C122_Mux;
 cdc_mcp_3stage #(8) Mux_inst 
-	(.a_rst(C122_rst), .a_clk(rx_clock), .a_data(Mux), .a_data_rdy(Rx_data_ready), .b_rst(C122_rst), .b_clk(C122_clk), .b_data(C122_Mux)); 
+	(.a_rst(rx_control_rst), .a_clk(rx_clock), .a_data(Mux), .a_data_rdy(Rx_data_ready), .b_rst(C122_rst), .b_clk(C122_clk), .b_data(C122_Mux));
 
 // move Alex data into CBCLK domain
 wire  [47:0] SPI_Alex_data;
-cdc_sync #(48) SPI_Alex (.siga(runsafe_Alex_data), .rstb(IF_rst), .clkb(CBCLK), .sigb(SPI_Alex_data));
+cdc_sync #(48) SPI_Alex (.siga(runsafe_Alex_data), .rstb(SPI_Alex_rst), .clkb(CBCLK), .sigb(SPI_Alex_data));
 //cdc_sync #(48) SPI_Alex (.siga(runsafe_Alex_data), .rstb(SPI_Alex_rst), .clkb(CBCLK), .sigb(SPI_Alex_data));
  
 
@@ -2397,14 +2383,15 @@ assign ALL_sequence_errors = HP_sequence_errors + Audio_sequence_errors + DUC_se
 
 // CDC via cdc_mcp: sample ALL_sequence_errors every 1024 rx_clock cycles (~8us) for glitch-free transfer
 reg [31:0] ALL_sequence_errors_reg;
+wire seq_err_sample_tick;
 reg [9:0]  seq_err_sample_cnt;
 
 always @(posedge rx_clock) begin
-	ALL_sequence_errors_reg <= ALL_sequence_errors;
+	if (seq_err_sample_tick) ALL_sequence_errors_reg <= ALL_sequence_errors;
 	seq_err_sample_cnt <= seq_err_sample_cnt + 1'b1;
 end
 
-wire seq_err_sample_tick = (seq_err_sample_cnt == 10'd0);
+assign seq_err_sample_tick = (seq_err_sample_cnt == 10'd0);
 
 cdc_mcp_3stage #(32) cdc_seq_err (
 	.a_rst(1'b0),
@@ -2570,6 +2557,7 @@ always @(posedge i_clk)
 		DEBUG_LED8 <= ~(led_posn == 5'h7);
 		DEBUG_LED9 <= ~(led_posn == 5'h8);
 		DEBUG_LED10 <= ~(led_posn == 5'h9);
+`ifndef ORION_MKIII
 		DEBUG_LED11 <= ~(led_posn == 5'ha);
 		DEBUG_LED12 <= ~(led_posn == 5'hb);
 		DEBUG_LED13 <= ~(led_posn == 5'hc);
@@ -2580,6 +2568,7 @@ always @(posedge i_clk)
 		DEBUG_LED18 <= ~(led_posn == 5'h11);
 		DEBUG_LED19 <= ~(led_posn == 5'h12);
 		DEBUG_LED20 <= ~(led_posn == LED_MAX_POSN);
+`endif
 	end
 
 `else
@@ -2601,6 +2590,7 @@ always @(posedge i_clk)
 //Led_flash Flash_LED4(.clock(CMCLK), .signal(network_status[0]), .LED(DEBUG_LED4), .period(half_second));
 //Led_flash Flash_LED4(.clock(rx_clock), .signal(G_CC_seq_err), .LED(DEBUG_LED4), .period(fast_clock_half_second));
 
+`ifndef ORION_MKIII
 assign DEBUG_LED20 = 1'b1;
 assign DEBUG_LED19 = 1'b1;
 assign DEBUG_LED18 = 1'b1;
@@ -2611,6 +2601,7 @@ assign DEBUG_LED14 = 1'b1;
 assign DEBUG_LED13 = 1'b1;
 assign DEBUG_LED12 = 1'b1;
 assign DEBUG_LED11 = 1'b1;
+`endif
 //assign DEBUG_LED10 = 1'b1;
 assign DEBUG_LED9 = 1'b1;
 assign DEBUG_LED8 = 1'b1;
@@ -2661,5 +2652,14 @@ reg [24:0]HB_counter;
 always @(posedge CLOCK_25MHZ) HB_counter <= HB_counter + 1'b1;
 assign Status_LED = HB_counter[is_9031 ? 24 : 23];  // Blink slower for 9031
 
-endmodule 
+endmodule
 
+// Assert even with no clock. Release after three local rising edges.
+module orion_reset_release(input wire request, clock, output wire active);
+    (* preserve, altera_attribute = "-name SYNCHRONIZER_IDENTIFICATION FORCED_IF_ASYNCHRONOUS" *)
+    reg [2:0] stages = 3'b111;
+    always @(posedge clock or posedge request)
+        if (request) stages <= 3'b111;
+        else stages <= {stages[1:0], 1'b0};
+    assign active = stages[2];
+endmodule

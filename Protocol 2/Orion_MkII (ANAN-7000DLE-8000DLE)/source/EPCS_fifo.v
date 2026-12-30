@@ -101,7 +101,11 @@ module EPCS_fifo (
 				.wrfull ());
 	defparam
 		dcfifo_component.add_usedw_msb_bit = "ON",
+`ifdef ORION_MKIII
+		dcfifo_component.intended_device_family = "Cyclone IV E",
+`else
 		dcfifo_component.intended_device_family = "Cyclone IV GX",
+`endif
 		dcfifo_component.lpm_numwords = 1024,
 		dcfifo_component.lpm_showahead = "OFF",
 		dcfifo_component.lpm_type = "dcfifo",

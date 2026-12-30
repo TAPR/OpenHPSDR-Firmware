@@ -165,12 +165,16 @@ end
 
 // clock data out on negedge of BCLK so it can be read on postive edge by TLV320	
 // request data just before falling edge of LRCLK 
+// LRCLK transitions coincide with falling BCLK. The rising edge
+// samples the value stable for the preceding half of that bit cell.
+reg sampled_lr = 0;
+always @(posedge BCLK) sampled_lr <= LRCLK;
 reg [5:0] get_count;		
 always @ (negedge BCLK)
 begin 
 		if (shift) data_out <= data_in_tmp[data_count];
 		else data_out <= 0;
-		if (!LRCLK) get_count <= 0;
+		if (!sampled_lr) get_count <= 0;
 		else get_count <= get_count + 6'd1;
 end 
 			

@@ -110,10 +110,18 @@ module PLL_30MHz (
 		altpll_component.clk0_phase_shift = "0",
 		altpll_component.compensate_clock = "CLK0",
 		altpll_component.inclk0_input_frequency = 8138,
+`ifdef ORION_MKIII
+		altpll_component.intended_device_family = "Cyclone IV E",
+`else
 		altpll_component.intended_device_family = "Cyclone IV GX",
+`endif
 		altpll_component.lpm_hint = "CBX_MODULE_PREFIX=PLL_30MHz",
 		altpll_component.lpm_type = "altpll",
+`ifdef ORION_MKIII
+		altpll_component.operation_mode = "NO_COMPENSATION",
+`else
 		altpll_component.operation_mode = "NORMAL",
+`endif
 		altpll_component.pll_type = "AUTO",
 		altpll_component.port_activeclock = "PORT_UNUSED",
 		altpll_component.port_areset = "PORT_USED",
