@@ -41,7 +41,8 @@ module cic(reset, decimation, clock, in_strobe,  out_strobe, in_data, out_data);
   input reset;
   input clock;
   input in_strobe;
-  output reg out_strobe;
+  output reg out_strobe = 0;
+reg comb_strobe = 0;
 
   input signed [IN_WIDTH-1:0] in_data;
   output signed [OUT_WIDTH-1:0] out_data;
@@ -61,25 +62,25 @@ if(MIN_DECIMATION == MAX_DECIMATION)
 		if (in_strobe) 
 			if (sample_no == (MAX_DECIMATION - 1'd1)) begin
 				sample_no <= 0;
-				out_strobe <= 1;
+				comb_strobe <= 1;
 			end else begin
 				sample_no <= sample_no + 1'd1;
-     				out_strobe <= 0;
+				comb_strobe <= 0;
 			end
 		else
-			out_strobe <= 0;
+			comb_strobe <= 0;
 else
 	always @(posedge clock)
 		if (in_strobe) 
 			if (sample_no == (decimation - 1'd1)) begin
 				sample_no <= 0;
-				out_strobe <= 1;
+				comb_strobe <= 1;
 			end else begin
 				sample_no <= sample_no + 1'd1;
-     				out_strobe <= 0;
+				comb_strobe <= 0;
 			end
 		else
-			out_strobe <= 0;
+			comb_strobe <= 0;
 endgenerate
 
 //------------------------------------------------------------------------------
@@ -93,13 +94,23 @@ wire signed [ACC_WIDTH-1:0] comb_data [0:STAGES];
 assign integrator_data[0] = in_data;
 assign comb_data[0] = integrator_data[STAGES];
 
+// Stage two accepts one sample every 5 or more clocks. Its 73-bit sums
+// finish one clock later. Delay their consumption, but keep the output
+// pipeline aligned to the previous completed comb sample as before.
+// The second decimator is fed by the R>=5 first decimator. Even at
+// 1536 kHz output this gives 5 * 8 = 40 system clocks between jobs.
+localparam SPLIT_SUM = (STAGES == 11 && ACC_WIDTH == 73 && MIN_DECIMATION == 8);
+reg comb_late = 0;
+always @(posedge clock) comb_late <= comb_strobe;
+wire comb_enable = SPLIT_SUM ? comb_late : comb_strobe;
+
 
 genvar j;
 generate
   for (j=0; j<STAGES; j=j+1)
     begin : cic_stages
 
-    cic_integrator #(ACC_WIDTH) cic_integrator_inst(
+    cic_integrator #(.WIDTH(ACC_WIDTH), .SPLIT(SPLIT_SUM ? (j == 0 ? 1 : 2) : 0)) cic_integrator_inst(
       .clock(clock),
       .strobe(in_strobe),
       .in_data(integrator_data[j]),
@@ -107,13 +118,21 @@ generate
       );
 
 
-    cic_comb #(ACC_WIDTH) cic_comb_inst(
-      .clock(clock),
-      .strobe(out_strobe),
-      .in_data(comb_data[j]),
-      .out_data(comb_data[j+1])
-      );
+    if (!SPLIT_SUM) begin : parallel_comb
+        cic_comb #(ACC_WIDTH) cic_comb_inst(
+          .clock(clock),
+          .strobe(comb_enable),
+          .in_data(comb_data[j]),
+          .out_data(comb_data[j+1])
+          );
     end
+  end
+  if (SPLIT_SUM) begin : serial_comb
+      cic_comb_shared #(.WIDTH(ACC_WIDTH),.STAGES(STAGES)) shared(
+        .clock(clock), .strobe(comb_enable), .in_data(comb_data[0]),
+        .out_data(comb_data[STAGES])
+      );
+  end
 endgenerate
 
 
@@ -123,33 +142,38 @@ endgenerate
 //                            output rounding
 //------------------------------------------------------------------------------
 
-genvar i;
+// Only four bit windows are possible for 5..40, three for 8..32.
+// Separate slice selection, signed rounding and saturation. A single
+// unsigned rounding bit in the sum would zero-extend negative samples.
+localparam LO = $clog2(MIN_DECIMATION);
+localparam HI = $clog2(MAX_DECIMATION);
+localparam NB = HI - LO + 1;
+wire [OUT_WIDTH:0] windows [0:NB-1];
+genvar b;
 generate
-	if(MIN_DECIMATION == MAX_DECIMATION) begin
-		// Simple round-half-up using the bit just below the output LSB, then
-		// saturate to the output width to avoid wrap-around.
-		wire signed [OUT_WIDTH:0] rounded = $signed(comb_data[STAGES][ACC_WIDTH - 1 -: OUT_WIDTH])
-		                                  + comb_data[STAGES][ACC_WIDTH - OUT_WIDTH - 1];
-
-		assign out_data = (rounded > MAX_OUT) ? MAX_OUT :
-		                  (rounded < MIN_OUT) ? MIN_OUT :
-						  rounded[OUT_WIDTH-1:0];
-	end else begin
-		wire [31:0] msb [MAX_DECIMATION:MIN_DECIMATION];
-		for(i = MIN_DECIMATION; i <= MAX_DECIMATION; i = i + 1) begin: round_position
-			assign msb[i] = IN_WIDTH + ($clog2(i) * STAGES) - 1 ;
-		end
-
-		// Simple round-half-up using the bit just below the output LSB, then
-		// saturate to the output width to avoid wrap-around.
-		wire signed [OUT_WIDTH:0] rounded = $signed(comb_data[STAGES][msb[decimation] -: OUT_WIDTH])
-		                                  + comb_data[STAGES][msb[decimation] - OUT_WIDTH];
-
-		assign out_data = (rounded > MAX_OUT) ? MAX_OUT :
-		                  (rounded < MIN_OUT) ? MIN_OUT :
-						  rounded[OUT_WIDTH-1:0];
-	end
+  for (b=0; b<NB; b=b+1) begin : select_window
+    localparam MSB = IN_WIDTH + ((LO+b)*STAGES) - 1;
+    assign windows[b] = comb_data[STAGES][MSB -: (OUT_WIDTH+1)];
+  end
 endgenerate
 
+integer idx;
+reg [OUT_WIDTH:0] slice;
+reg signed [OUT_WIDTH:0] rounded;
+reg signed [OUT_WIDTH-1:0] result;
+reg valid1 = 0, valid2 = 0;
+always @(posedge clock) begin
+  // Take the smallest exponent that can represent the decimation.
+  slice <= windows[NB-1];
+  for (idx=NB-2;idx>=0;idx=idx-1)
+    if (decimation <= (1 << (LO+idx))) slice <= windows[idx];
+  rounded <= $signed({slice[OUT_WIDTH],slice[OUT_WIDTH:1]})
+           + $signed({{OUT_WIDTH{1'b0}},slice[0]});
+  result <= (rounded > MAX_OUT) ? MAX_OUT :
+            (rounded < MIN_OUT) ? MIN_OUT : rounded[OUT_WIDTH-1:0];
+  valid1 <= comb_strobe;
+  valid2 <= valid1;
+  out_strobe <= valid2;
+end
+assign out_data = result;
 endmodule
-

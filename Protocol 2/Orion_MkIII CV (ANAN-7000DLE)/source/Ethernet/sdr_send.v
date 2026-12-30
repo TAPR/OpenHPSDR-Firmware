@@ -109,11 +109,13 @@ reg [31:0] CC_seq_number = 0;
 reg [7:0]  status;
 reg [7:0]  wideband_count = 0;  // max of 255 blocks = 255 * 512 = 130,560 samples 
 reg send_wb_block;
-reg [7:0]  select;					// used to select data on mux and demux. *** increase when more Rx added *****
+reg [2:0] select;					// used to select data on mux and demux. *** increase when more Rx added *****
 reg [7:0] tx_data;
 reg [63:0] time_stamp = 0;
 reg [15:0] bits_per_sample = 16'd24;
-reg [15:0] samples_frame;
+// The remaining 15 bytes of the RX header advance only when accepted.
+reg [119:0] rx_header;
+reg [3:0] rx_header_left;
 reg [2:0] rx_count;
 reg realign;
 
@@ -124,13 +126,23 @@ reg [RES_H_BIT:0] response_tx_bits; // new protocol
 reg [RES_H_BIT:0] response_shift_reg;
 reg [PC_H_BIT:0] PC_shift_reg;
 
-reg [15:0] byte_no = 16'd0;
 reg [9:0] state = 0;
+reg [10:0] byte_no = 0;
+// Snapshot C&C when accepted. Shift in wire order instead of indexing a
+// 56-way multiplexer through a subtractor on every transmit byte.
+reg [447:0] cc_packet;
+integer ci;
+always @(posedge tx_clock) begin
+    if (state == CC_SEND && udp_tx_enable)
+        for (ci=0; ci<56; ci=ci+1) cc_packet[ci*8 +: 8] <= CC_data[ci];
+    else if (state == CC_SEND_2 && udp_tx_active && byte_no > 2)
+        cc_packet <= {8'd0,cc_packet[447:8]};
+end
 reg [7:0] port_index = 8'd0;
 reg send_response = 0;
 integer i;
 
-wire [7:0] number_Rx = NR[7:0];
+wire [7:0] number_Rx = NR[7:0]; //eu2av
 //wire [31:0] clock_frequency = master_clock;
 
 //reg [25:0] epoch_min; // multiply by 60 to get epoch seconds
@@ -147,7 +159,7 @@ always @(posedge tx_clock)
 				disc_run_enable <= 1'b0;
 				udp_tx_request <= 1'b0;
 				send_response <= 1'b0;
-				byte_no <= 16'd0; 
+				byte_no <= 11'd0;
 				sdr_send_port <= 16'd1024;	// set base to 1024
 				sp_fifo_rdreq <= 1'b0;
 				mic_fifo_rdreq <= 1'b0;
@@ -160,14 +172,6 @@ always @(posedge tx_clock)
 				if (NR > 5) fifo_rdreq[5] <= 1'b0;
 				if (NR > 6) fifo_rdreq[6] <= 1'b0;
 				if (NR > 7) fifo_rdreq[7] <= 1'b0;
-				if (NR > 8) fifo_rdreq[8] <= 1'b0;
-				if (NR > 9) fifo_rdreq[9] <= 1'b0;
-				if (NR > 10) fifo_rdreq[10] <= 1'b0;
-				if (NR > 11) fifo_rdreq[11] <= 1'b0;
-				if (NR > 12) fifo_rdreq[12] <= 1'b0;
-				if (NR > 13) fifo_rdreq[13] <= 1'b0;
-				if (NR > 14) fifo_rdreq[14] <= 1'b0;
-				if (NR > 15) fifo_rdreq[15] <= 1'b0;
 				if (!send_more)  send_more_ACK  <= 1'b0;		// clear ACK when sdr_receiver has seen our ACK
 				if (!erase_done) erase_done_ACK <= 1'b0;		// clear ACK when ASMI_interface has seen our ACK
 				if (!discovery)  discovery_ACK  <= 1'b0;		// clear ACK when sdr_receiver has seen our ACK
@@ -200,7 +204,7 @@ always @(posedge tx_clock)
 				
 				else if (run)				
 				begin 				
-					if (port_index == NR) begin	// send wideband data only when all DDC data has been sent 
+					if (port_index == NR) begin	// send wideband data only when all  DDC data has been sent
 						port_index <= 8'd0;
 						if (wideband && send_wb_block) begin 
 							state <= WIDEBAND;
@@ -212,7 +216,7 @@ always @(posedge tx_clock)
 							//udp_tx_length <= 16'd1444;
 							//port_ID <= 8'd11 + port_index;		// set from_port to base + j i.e. 1035 + j
 							//samples_frame <= 16'd238;
-							select <= port_index;
+							select <= port_index[2:0];
 							//samples_frame <= samples_per_frame[port_index];
 							state <= RX_SEND;
 						end
@@ -229,14 +233,6 @@ always @(posedge tx_clock)
 					if (NR > 5) Rx_sequence_number[5] <= 32'd0;
 					if (NR > 6) Rx_sequence_number[6] <= 32'd0;
 					if (NR > 7) Rx_sequence_number[7] <= 32'd0;
-					if (NR > 8) Rx_sequence_number[8] <= 32'd0;
-					if (NR > 9) Rx_sequence_number[9] <= 32'd0;
-					if (NR > 10) Rx_sequence_number[10] <= 32'd0;
-					if (NR > 11) Rx_sequence_number[11] <= 32'd0;
-					if (NR > 12) Rx_sequence_number[12] <= 32'd0;
-					if (NR > 13) Rx_sequence_number[13] <= 32'd0;
-					if (NR > 14) Rx_sequence_number[14] <= 32'd0;
-					if (NR > 15) Rx_sequence_number[15] <= 32'd0;
    					mic_seq_number <= 32'd0;
 					CC_seq_number <= 32'd0;
 					spec_seq_number <= 32'd0;
@@ -261,7 +257,7 @@ always @(posedge tx_clock)
 		CC_SEND_2:
 			begin	
 				CC_ack <= 1'b0;
-				if (byte_no < udp_tx_length) begin    	
+				if (byte_no < 11'd60) begin
 					if (udp_tx_active) begin
 						case (byte_no)
 						 16'd0: tx_data <= CC_seq_number[23:16];					
@@ -269,8 +265,8 @@ always @(posedge tx_clock)
 						 16'd2: tx_data <= CC_seq_number[7:0];
 						endcase
 				
-						if (byte_no > 16'd2) tx_data <= CC_data[byte_no - 16'd3];
-						byte_no <= byte_no + 16'd1;
+						if (byte_no > 16'd2) tx_data <= cc_packet[7:0];
+						byte_no <= byte_no + 11'd1;
 			  		end 
 				end
 				else begin  // all data sent so increment sequence number 
@@ -306,7 +302,7 @@ always @(posedge tx_clock)
 		WIDEBAND_2:
 			begin
 				WB_ack <= 1'b0; 
-				if (byte_no < udp_tx_length) begin    // spec_seq_number	
+				if (byte_no < 11'd1028) begin    // spec_seq_number
 					if (udp_tx_active) begin
 					case (byte_no)
 						16'd0: tx_data <= spec_seq_number[23:16];					
@@ -315,11 +311,11 @@ always @(posedge tx_clock)
 							sp_fifo_rdreq <= 1'b1;
 							end 						
 						16'd2: tx_data <= spec_seq_number[7:0];	
-						udp_tx_length - 16'd3: sp_fifo_rdreq <= 1'b0;
+						11'd1025: sp_fifo_rdreq <= 1'b0;
 					endcase
 					
 					if (byte_no > 16'd2) tx_data <= sp_fifo_rddata;
-					byte_no <= byte_no + 16'd1;
+					byte_no <= byte_no + 11'd1;
 					end 
 				end
 				else  begin  // all data sent so increment sequence number and block count 
@@ -332,43 +328,33 @@ always @(posedge tx_clock)
 			begin
 				udp_tx_length <= 16'd1444;
 				sdr_send_port <= Rx0_port + select;
-				samples_frame <= 16'd238;
 				udp_tx_request <= 1'b1;
 				if (udp_tx_enable) begin
 					tx_data <= Rx_sequence_number[select][31:24];
+                    rx_header <= {Rx_sequence_number[select][23:0],time_stamp,bits_per_sample,16'd238};
+                    rx_header_left <= 4'd15;
 					state <= RX_SEND_2; 
 				end 
 			end	
 			
 		RX_SEND_2:
 			begin	
-			  if (byte_no < udp_tx_length) begin 	
+			  if (byte_no < 11'd1444) begin
 				if (udp_tx_active) begin
 					case (byte_no)
-						 16'd0: tx_data <= Rx_sequence_number[select][23:16];					
-						 16'd1: tx_data <= Rx_sequence_number[select][15:8]; 
-						 16'd2: tx_data <= Rx_sequence_number[select][7:0];
-						 16'd3: tx_data <= time_stamp[63:56];			// Add time stamp
-						 16'd4: tx_data <= time_stamp[55:48];
-						 16'd5: tx_data <= time_stamp[47:40];
-						 16'd6: tx_data <= time_stamp[39:32];
-						 16'd7: tx_data <= time_stamp[31:24];
-						 16'd8: tx_data <= time_stamp[23:16];
-						 16'd9: tx_data <= time_stamp[15:8];
-						16'd10: tx_data <= time_stamp[7:0];
-						16'd11: tx_data <= bits_per_sample[15:8];		// Add bits per sample
-						16'd12: tx_data <= bits_per_sample[7:0];
-						16'd13: begin
-								tx_data <= samples_frame[15:8];		// Add number of samples
+						 16'd13: begin
 								fifo_rdreq[select] <= 1'b1;		// set fifo read true one clock before needed 
 								rx_count <= 3'd0;
 								realign <= 1'b0;
 							 end 							
-						16'd14: tx_data <= samples_frame[7:0];
-						udp_tx_length - 16'd3: fifo_rdreq[select] <= 1'b0;		// set fifo read false one clock before needed 		   				 
+						11'd1441: fifo_rdreq[select] <= 1'b0;		// set fifo read false one clock before needed
 					endcase
 				
-					if (byte_no > 16'd14) begin
+					if (rx_header_left != 0) begin
+					    tx_data <= rx_header[119:112];
+					    rx_header <= {rx_header[111:0],8'd0};
+					    rx_header_left <= rx_header_left - 4'd1;
+					end else begin
 						// skip some data in attempt to realign
 						if (Rx_data[select][8] == 1'b0 && rx_count == 3'd0) begin
 							fifo_rdreq[select] <= 1'b0;
@@ -381,11 +367,12 @@ always @(posedge tx_clock)
 						tx_data <=  Rx_data[select][7:0];
 						rx_count <= rx_count < 3'd5 ? rx_count + 3'd1 : 3'd0;
 					end
-					byte_no <= byte_no + 16'd1;
+					byte_no <= byte_no + 11'd1;
 				end 
 			end
 			else begin
-				Rx_sequence_number[select] <= Rx_sequence_number[select] + 32'b1;
+				for (i=0;i<NR;i=i+1)
+                    if (select == i) Rx_sequence_number[i] <= Rx_sequence_number[i] + 32'd1;
 				state <= IDLE; 		// all data sent so return to start
 			end
 		end
@@ -404,7 +391,7 @@ always @(posedge tx_clock)
 			
 		MIC_SEND_2:
 			begin	
-			  if (byte_no < udp_tx_length) begin    // spec_seq_number	
+			  if (byte_no < 11'd132) begin    // spec_seq_number
 				if (udp_tx_active) begin
 					case (byte_no)
 						16'd0: tx_data <= mic_seq_number[23:16];					
@@ -413,11 +400,11 @@ always @(posedge tx_clock)
 							mic_fifo_rdreq <= 1'b1;
 						end
 						16'd2: tx_data <= mic_seq_number[7:0];	
-						udp_tx_length - 16'd3: mic_fifo_rdreq <= 1'b0;
+						11'd129: mic_fifo_rdreq <= 1'b0;
 					endcase
 					
 					if (byte_no > 16'd2) tx_data <= Mic_data;
-					byte_no <= byte_no + 16'd1;
+					byte_no <= byte_no + 11'd1;
 				end 
 			end
 			else  begin  // all data sent so increment sequence number 
@@ -442,10 +429,10 @@ always @(posedge tx_clock)
 							
 		SEND:
 			begin
-				if (byte_no < udp_tx_length) begin
+				if (byte_no < 11'd60) begin
 					if (udp_tx_active) begin
 						response_shift_reg <=  {response_shift_reg[RES_H_BIT-8:0], 8'b0};  // was board_type
-						byte_no <= byte_no + 16'd1;
+						byte_no <= byte_no + 11'd1;
 					end 
 				end
 				else state <= IDLE; 		// all data sent so return to start

@@ -110,10 +110,22 @@ localparam
 				PROCESS = 1'd1;
 			
 reg [31:0] sequence_number;
+// Count errors without cascading a 32-bit increment, compare and increment.
+reg [31:0] expected_sequence = 32'd1;
 reg [31:0] last_sequence_number;
 reg [10:0] byte_number;
 reg state;
 
+// Yurij-eu2av - 2026-06-26 (Sol A+B+C): robust sequence-error gating.
+//   A — last_sequence_number is poisoned (0xFFFFFFFF) on every (re)start, so the
+//       first comparison after a run never sees a stale value from the previous
+//       session.
+//   B — seq_locked decouples sequence validity from run. It is set only after the
+//       grace window closes. A large backward jump (Thetis reconnect within the
+//       ~2s HW_timeout window restarts seq at 0 while run stays 1) re-arms the
+//       grace window instead of counting a false error.
+//   C — seq_grace absorbs the first GRACE_LIMIT packets of every (re)start,
+//       hiding connect/reconnect transients.
 localparam [2:0] GRACE_LIMIT = 3'd3;
 reg        seq_locked;
 reg [2:0]  seq_grace;
@@ -122,14 +134,11 @@ reg [31:0]temp_Rx_frequency[0:NR-1];
 reg [47:0]temp_Alex_data;
 reg [15:0]temp_Alex_Tx_data;
 reg [31:0]temp_Tx0_frequency;  // Yurij-eu2av - 2026-06-09: Pipeline register for Tx0_frequency
-reg [15:0]to_port_pipe;        // Yurij-eu2av - 2026-06-09: Pipeline to_port to break critical path from udp_recv|to_port
-reg [15:0]High_Priority_from_PC_port_pipe; // Yurij-eu2av - 2026-06-09: Pipeline to break critical path from General_CC|High_Priority_from_PC_port
-
+// CV: register the port comparison itself. Each byte sees the same
+// prior-cycle port pair without putting a 16-bit compare on every enable.
+reg hp_port_match;
 always @(posedge clock)
-    to_port_pipe <= to_port;
-
-always @(posedge clock)
-    High_Priority_from_PC_port_pipe <= High_Priority_from_PC_port;
+    hp_port_match <= (to_port == High_Priority_from_PC_port);
 
 // per NR number
 genvar i;
@@ -137,7 +146,7 @@ generate
 for (i=0; i<NR; i=i+1) begin : rxloop
 	always @(posedge clock)
 	begin
-		if (udp_rx_active && to_port_pipe == High_Priority_from_PC_port_pipe)	// default port is 1027
+		if (udp_rx_active && hp_port_match)	// default port is 1027
 			case (state)
 				PROCESS:
 				case (byte_number)
@@ -158,6 +167,7 @@ begin
 	sequence_errors <= 32'd0;
 	// Yurij-eu2av - 2026-06-26 (Sol A): poison last_sequence_number so the first
 	// comparison after a (re)start can never match a stale value.
+	expected_sequence <= 32'd0;
 	last_sequence_number <= 32'hFFFFFFFF;
 	seq_locked <= 1'b0;          // Yurij-eu2av - 2026-06-26 (Sol B)
 	seq_grace  <= GRACE_LIMIT;   // Yurij-eu2av - 2026-06-26 (Sol C)
@@ -167,12 +177,13 @@ begin
 	begin
 	   run <= 1'b0;		// reset run if HW timeout
 	   PC_PTT <= 1'b0;
+	   expected_sequence <= 32'd0;
 	   last_sequence_number <= 32'hFFFFFFFF;  // Yurij-eu2av - 2026-06-26 (Sol A)
 	   seq_locked <= 1'b0;                    // Yurij-eu2av - 2026-06-26 (Sol B)
 	   seq_grace  <= GRACE_LIMIT;             // Yurij-eu2av - 2026-06-26 (Sol C)
 	end
 
-  else if (udp_rx_active && to_port_pipe == High_Priority_from_PC_port_pipe)	// default port is 1027
+  else if (udp_rx_active && hp_port_match)	// default port is 1027
     case (state)
 		IDLE:
 			begin
@@ -216,9 +227,10 @@ begin
 								if (seq_grace == 3'd1)
 									seq_locked <= 1'b1;  // window closes after this packet
 							end
-							else if (sequence_number != last_sequence_number + 1'b1) begin
+							else if (sequence_number != expected_sequence) begin
 								sequence_errors <= sequence_errors + 1'b1;
 							end
+							expected_sequence <= sequence_number + 32'd1;
 							last_sequence_number <= sequence_number;
 						   end
 						5: begin

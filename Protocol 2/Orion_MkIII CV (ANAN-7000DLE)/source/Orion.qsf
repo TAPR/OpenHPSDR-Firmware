@@ -30,7 +30,7 @@ set_global_assignment -name TOP_LEVEL_ENTITY Orion
 set_global_assignment -name ORIGINAL_QUARTUS_VERSION "13.0 SP1"
 set_global_assignment -name PROJECT_CREATION_TIME_DATE "22:57:39  JANUARY 08, 2014"
 set_global_assignment -name LAST_QUARTUS_VERSION "25.1std.0 Lite Edition"
-set_global_assignment -name NUM_PARALLEL_PROCESSORS ALL
+set_global_assignment -name NUM_PARALLEL_PROCESSORS 8
 set_global_assignment -name MIN_CORE_JUNCTION_TEMP 0
 set_global_assignment -name MAX_CORE_JUNCTION_TEMP 85
 set_global_assignment -name DEVICE_FILTER_PIN_COUNT 896
@@ -49,7 +49,7 @@ set_global_assignment -name OUTPUT_IO_TIMING_NEAR_END_VMEAS "HALF VCCIO" -rise
 set_global_assignment -name OUTPUT_IO_TIMING_NEAR_END_VMEAS "HALF VCCIO" -fall
 set_global_assignment -name OUTPUT_IO_TIMING_FAR_END_VMEAS "HALF SIGNAL SWING" -rise
 set_global_assignment -name OUTPUT_IO_TIMING_FAR_END_VMEAS "HALF SIGNAL SWING" -fall
-set_global_assignment -name SEED 4
+set_global_assignment -name SEED 1
 set_global_assignment -name DEVICE_FILTER_SPEED_GRADE 8
 set_global_assignment -name PARTITION_NETLIST_TYPE SOURCE -section_id Top
 set_global_assignment -name PARTITION_COLOR 16764057 -section_id Top
@@ -68,16 +68,16 @@ set_instance_assignment -name CLOCK_SETTINGS OSC_10MHz -to OSC_10MHZ
 #set_instance_assignment -name FAST_OUTPUT_ENABLE_REGISTER ON -to *
 set_global_assignment -name EDA_SIMULATION_TOOL "<None>"
 set_global_assignment -name SYNTH_TIMING_DRIVEN_SYNTHESIS ON
-set_global_assignment -name CYCLONEII_OPTIMIZATION_TECHNIQUE BALANCED
+set_global_assignment -name CYCLONEII_OPTIMIZATION_TECHNIQUE SPEED
 set_global_assignment -name ADV_NETLIST_OPT_SYNTH_WYSIWYG_REMAP ON
 set_global_assignment -name FITTER_AUTO_EFFORT_DESIRED_SLACK_MARGIN "1 ns"
 set_global_assignment -name OPTIMIZE_HOLD_TIMING "ALL PATHS"
 set_global_assignment -name OPTIMIZE_MULTI_CORNER_TIMING ON
 set_global_assignment -name TIMING_ANALYZER_MULTICORNER_ANALYSIS ON
 set_global_assignment -name AUTO_MERGE_PLLS OFF
-set_global_assignment -name PHYSICAL_SYNTHESIS_COMBO_LOGIC OFF
+set_global_assignment -name PHYSICAL_SYNTHESIS_COMBO_LOGIC ON
 set_global_assignment -name PHYSICAL_SYNTHESIS_REGISTER_RETIMING OFF
-set_global_assignment -name PHYSICAL_SYNTHESIS_REGISTER_DUPLICATION OFF
+set_global_assignment -name PHYSICAL_SYNTHESIS_REGISTER_DUPLICATION ON
 set_global_assignment -name SMART_RECOMPILE OFF
 set_global_assignment -name RESERVE_DATA0_AFTER_CONFIGURATION "USE AS REGULAR IO"
 set_global_assignment -name RESERVE_DATA1_AFTER_CONFIGURATION "USE AS REGULAR IO"
@@ -87,7 +87,7 @@ set_instance_assignment -name WEAK_PULL_UP_RESISTOR ON -to TX_ATTEN_SELECT
 set_global_assignment -name ENABLE_OCT_DONE OFF
 set_global_assignment -name ENABLE_CONFIGURATION_PINS OFF
 set_global_assignment -name ENABLE_BOOT_SEL_PIN OFF
-set_global_assignment -name OPTIMIZATION_MODE "HIGH POWER EFFORT"
+set_global_assignment -name OPTIMIZATION_MODE "HIGH PERFORMANCE EFFORT"
 set_global_assignment -name ALLOW_REGISTER_RETIMING OFF
 
 
@@ -253,8 +253,6 @@ set_location_assignment PIN_N27 -to PGA_2
 set_location_assignment PIN_M27 -to OVERFLOW_2
 set_location_assignment PIN_J23 -to DITH_2
 set_location_assignment PIN_H19 -to LTC2208_122MHz_2
-set_location_assignment PIN_AH30 -to OSC_ENABLE
-set_location_assignment PIN_AB14 -to EXT_OSC_10MHZ
 set_location_assignment PIN_T23 -to _122MHz
 set_location_assignment PIN_L18 -to DACD[14]
 set_location_assignment PIN_K18 -to DACD[15]
@@ -351,6 +349,11 @@ set_global_assignment -name VERILOG_FILE EPCS_fifo.v
 set_global_assignment -name VERILOG_FILE Apollo.v
 set_global_assignment -name VERILOG_FILE cdc_mcp_3stage.v
 set_global_assignment -name VERILOG_FILE cdc_sync.v
+set_global_assignment -name FITTER_EFFORT "STANDARD FIT"
+set_global_assignment -name MIF_FILE phy_pads.mif
+set_global_assignment -name VERILOG_FILE tPDF_dither.v
+set_global_assignment -name VERILOG_FILE cic_comb.v
+set_global_assignment -name VERILOG_FILE cic_integrator.v
 set_global_assignment -name VERILOG_FILE cic.v
 set_global_assignment -name VERILOG_FILE cordic.v
 set_global_assignment -name VERILOG_FILE cpl_cordic.v
@@ -406,3 +409,21 @@ set_global_assignment -name QIP_FILE adc_mag_fifo.qip
 
 
 set_instance_assignment -name PARTITION_HIERARCHY root_partition -to | -section_id Top
+
+set_instance_assignment -name GLOBAL_SIGNAL "REGIONAL CLOCK" -to PHY_RX_CLOCK
+set_instance_assignment -name FAST_OUTPUT_REGISTER ON -to PHY_TX[*]
+set_instance_assignment -name FAST_OUTPUT_REGISTER ON -to PHY_TX_CLOCK
+set_instance_assignment -name FAST_OUTPUT_REGISTER ON -to PHY_TX_EN
+set_instance_assignment -name D1_DELAY 27 -to PHY_RX[*]
+set_instance_assignment -name D3_DELAY 2 -to PHY_RX[*]
+set_instance_assignment -name D1_DELAY 27 -to RX_DV
+set_instance_assignment -name D3_DELAY 2 -to RX_DV
+
+# Hold the RX clock within the pad region. R42 added ~660 ps of cold-corner insertion.
+set_location_assignment CLKCTRL_R9 -to PHY_RX_CLOCK~inputCLKENA0
+# Short routes measured on this CV package. These four assignments place
+# ordinary registers, independent of licensed LogicLock region support.
+set_location_assignment FF_X27_Y80_N35 -to "network_inst|rgmii_send_inst|lane[2]"
+set_location_assignment FF_X31_Y80_N17 -to "network_inst|rgmii_send_inst|lane[4]"
+set_location_assignment FF_X37_Y80_N37 -to "network_inst|rgmii_send_inst|falling_low"
+set_location_assignment FF_X37_Y80_N17 -to "network_inst|rgmii_send_inst|lane_is_low"

@@ -49,7 +49,12 @@ wire [HI_BIT:0] tx_bits  = {local_port, destination_port, length_out, checksum};
 //shift reg
 reg [HI_BIT:0] shift_reg;
 assign data_out = shift_reg[HI_BIT -: 8];
-reg [15:0] byte_no;
+reg [15:0] byte_no = 0;
+reg have_bytes = 0;
+// Compute the predicate with the counter, off the IP/MAC control path.
+always @(posedge clock)
+    if (tx_enable) have_bytes <= (length_in != 16'hfffa);
+    else have_bytes <= (byte_no > 16'd1);
 
 //state machine
 localparam false   = 1'b0, true = 1'b1;
@@ -76,6 +81,6 @@ always @(posedge clock)
     else sending <= false;
   end
 
-assign active = (tx_enable | sending) && (byte_no != 0) ;  //last term prevents one too many bytes being sent
+assign active = (tx_enable | sending) && have_bytes;  //last term prevents one too many bytes being sent
 
 endmodule

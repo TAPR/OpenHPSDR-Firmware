@@ -49,6 +49,19 @@ module receiver2(
   output signed [23:0] out_data_Q
   );
 
+// Keep ADC selection, frequency and reset at the same pipeline depth.
+(* dont_merge, maxfan = 80 *) reg local_reset = 1'b1;
+reg [31:0] local_frequency;
+(* dont_merge *) reg [4:0] rate_hit;
+reg signed [15:0] local_in_data;
+always @(posedge clock) begin
+    local_reset <= reset;
+    local_frequency <= frequency;
+    rate_hit <= {sample_rate == 16'd1536, sample_rate == 16'd768,
+                 sample_rate == 16'd384, sample_rate == 16'd192, sample_rate == 16'd96};
+    local_in_data <= in_data;
+end
+
 wire signed [21:0] cordic_outdata_I;
 wire signed [21:0] cordic_outdata_Q;
 
@@ -66,10 +79,10 @@ reg [5:0] rate1_next;
 //------------------------------------------------------------------------------
 
 cordic cordic_inst(
-  .reset(reset),
+  .reset(local_reset),
   .clock(clock),
-  .in_data(in_data),             //16 bit 
-  .frequency(frequency),         //32 bit
+  .in_data(local_in_data),             //16 bit
+  .frequency(local_frequency),         //32 bit
   .out_data_I(cordic_outdata_I), //22 bit
   .out_data_Q(cordic_outdata_Q)
   );
@@ -80,40 +93,40 @@ cordic cordic_inst(
 // Breaks up quantization correlation before decimation
 tPDF_dither_22bit dither_I(
    .clock(clock), 
-   .reset(reset),
+   .reset(local_reset),
    .in_data(cordic_outdata_I), 
    .out_data(cordic_dithered_I)
 );
 
 tPDF_dither_22bit dither_Q(
    .clock(clock), 
-   .reset(reset),
+   .reset(local_reset),
    .in_data(cordic_outdata_Q), 
    .out_data(cordic_dithered_Q)
 );
   
 //------------------------------------------------------------------------------
-// Select CIC decimation rates based on sample_rate
+// Select CIC decimation rates based on local_sample_rate
 //------------------------------------------------------------------------------
 // Combinational decoder produces the next rate values...
 always @ (*)
 begin
-	case (sample_rate)
-	 16'd48: begin rate0_next = 7'd40; rate1_next = 6'd32; end
-	 16'd96: begin rate0_next = 7'd20; rate1_next = 6'd32; end
-	 16'd192: begin rate0_next = 7'd10; rate1_next = 6'd32; end
-	 16'd384: begin rate0_next = 7'd5;  rate1_next = 6'd32; end
-	 16'd768: begin rate0_next = 7'd5;  rate1_next = 6'd16; end
-	 16'd1536: begin rate0_next = 7'd5;  rate1_next = 6'd8;  end
+	case (rate_hit)
+	 5'd0: begin rate0_next = 7'd40; rate1_next = 6'd32; end
+	 5'd1: begin rate0_next = 7'd20; rate1_next = 6'd32; end
+	 5'd2: begin rate0_next = 7'd10; rate1_next = 6'd32; end
+	 5'd4: begin rate0_next = 7'd5;  rate1_next = 6'd32; end
+	 5'd8: begin rate0_next = 7'd5;  rate1_next = 6'd16; end
+	 5'd16: begin rate0_next = 7'd5;  rate1_next = 6'd8;  end
   default: begin rate0_next = 7'd40; rate1_next = 6'd32; end
 	endcase
 end
 
-// ...registered to break the long combinational path from the C&C sample_rate
+// ...registered to break the long combinational path from the C&C local_sample_rate
 // CDC output to the CIC control logic.
 always @ (posedge clock)
 begin
-	if (reset) begin
+	if (local_reset) begin
 		rate0 <= 7'd40;
 		rate1 <= 6'd32;
 	end else begin
@@ -125,6 +138,23 @@ end
 //------------------------------------------------------------------------------
 // Receive CIC filters followed by FIR filter
 //------------------------------------------------------------------------------
+// Match the second stage's rate to the first stage's three output registers.
+reg [5:0] rate_d1, rate_d2, rate_d3;
+always @(posedge clock) begin
+    rate_d1 <= rate1;
+    rate_d2 <= rate_d1;
+    rate_d3 <= rate_d2;
+end
+// Isolate the dither sum from the first integrator carry chain.
+reg signed [21:0] sample_i, sample_q;
+reg [6:0] rate0_q;
+reg [5:0] rate1_q;
+always @(posedge clock) begin
+    sample_i <= cordic_dithered_I;
+    sample_q <= cordic_dithered_Q;
+    rate0_q <= rate0;
+    rate1_q <= rate_d3;
+end
 wire decimA_avail, decimB_avail;
 wire signed [17:0] decimA_real;
 wire signed [17:0] decimA_imag;
@@ -136,23 +166,23 @@ wire signed [23:0] cic_outdata_Q2;
 
 //I channel - [1.2] Use dithered input instead of direct CORDIC output
 cic #(.STAGES(3), .MIN_DECIMATION(5), .MAX_DECIMATION(40), .IN_WIDTH(22), .OUT_WIDTH(18))
- cic_inst_I2(.reset(reset),
-			 .decimation(rate0),
+ cic_inst_I2(.reset(local_reset),
+			 .decimation(rate0_q),
 			 .clock(clock), 
 			 .in_strobe(1'b1),
 			 .out_strobe(decimA_avail),
-			 .in_data(cordic_dithered_I),  // [1.2] Changed from cordic_outdata_I
+			 .in_data(sample_i),  // [1.2] Changed from cordic_outdata_I
 			 .out_data(decimA_real)
 			 );
 			 
 //Q channel - [1.2] Use dithered input
 cic #(.STAGES(3), .MIN_DECIMATION(5), .MAX_DECIMATION(40), .IN_WIDTH(22), .OUT_WIDTH(18)) 
- cic_inst_Q2(.reset(reset),
-			 .decimation(rate0),
+ cic_inst_Q2(.reset(local_reset),
+			 .decimation(rate0_q),
 			 .clock(clock), 
 			 .in_strobe(1'b1),
 			 .out_strobe(),
-			 .in_data(cordic_dithered_Q),  // [1.2] Changed from cordic_outdata_Q
+			 .in_data(sample_q),  // [1.2] Changed from cordic_outdata_Q
 			 .out_data(decimA_imag)
 			 );			
 			
@@ -162,8 +192,8 @@ wire signed [22:0] cic_outdata_I1;
 wire signed [22:0] cic_outdata_Q1;
 
 cic #(.STAGES(11), .MIN_DECIMATION(8), .MAX_DECIMATION(32), .IN_WIDTH(18), .OUT_WIDTH(24)) 
- varcic_inst_I1(.reset(reset),
-			 .decimation(rate1),
+ varcic_inst_I1(.reset(local_reset),
+			 .decimation(rate1_q),
 			 .clock(clock), 
 			 .in_strobe(decimA_avail),
 			 .out_strobe(decimB_avail),
@@ -174,8 +204,8 @@ cic #(.STAGES(11), .MIN_DECIMATION(8), .MAX_DECIMATION(32), .IN_WIDTH(18), .OUT_
 
 //Q channel
 cic #(.STAGES(11), .MIN_DECIMATION(8), .MAX_DECIMATION(32), .IN_WIDTH(18), .OUT_WIDTH(24)) 
- varcic_inst_Q1(.reset(reset),
-			 .decimation(rate1),
+ varcic_inst_Q1(.reset(local_reset),
+			 .decimation(rate1_q),
 			 .clock(clock), 
 			 .in_strobe(decimA_avail),
 			 .out_strobe(),
@@ -188,7 +218,7 @@ wire signed [23:0]temp_out_I;
 wire signed [23:0]temp_out_Q;	
 
 // Polyphase decimate by 2 FIR Filter
-firX2R2 fir3 (reset, clock, decimB_avail, decimB_real, decimB_imag, out_strobe, out_data_I, out_data_Q);
+firX2R2 fir3 (local_reset, clock, decimB_avail, decimB_real, decimB_imag, out_strobe, out_data_I, out_data_Q);
 
 endmodule
 
