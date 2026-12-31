@@ -133,6 +133,8 @@ localparam
 				PROCESS = 1'd1;
 			
 reg [31:0] sequence_number;
+// Count errors without cascading a 32-bit increment, compare and increment.
+reg [31:0] expected_sequence = 32'd1;
 reg [31:0] last_sequence_number;
 reg [10:0] byte_number;
 reg [15:0] tmpRxSampleRate[0:NR-1];
@@ -153,6 +155,13 @@ localparam [2:0] GRACE_LIMIT = 3'd3;
 reg        seq_locked;
 reg [2:0]  seq_grace;
 			
+// Register data and its port qualifier together before the byte decoder.
+reg port_valid = 0;
+reg [7:0] packet_byte;
+always @(posedge clock) begin
+    port_valid <= udp_rx_active && to_port == Rx_Specific_port;
+    packet_byte <= udp_rx_data;
+end
 always @(posedge clock)
 
 begin
@@ -160,28 +169,29 @@ begin
 	sequence_errors <= 32'd0;
 	// Yurij-eu2av - 2026-06-26 (Sol A): poison last_sequence_number so the first
 	// comparison after a (re)start can never match a stale value.
+	expected_sequence <= 32'd0;
 	last_sequence_number <= 32'hFFFFFFFF;
 	seq_locked <= 1'b0;          // Yurij-eu2av - 2026-06-26 (Sol B)
 	seq_grace  <= GRACE_LIMIT;   // Yurij-eu2av - 2026-06-26 (Sol C)
   end
 
-  if (udp_rx_active && to_port == Rx_Specific_port)	// default is port 1025
+  if (port_valid)	// default is port 1025
     case (state)
       IDLE:	
 				begin
 					Rx_data_ready <= 1'b0;
 				//	HW_reset <= 1'b1;
 					byte_number <= 11'd1;    // since byte 0 is received here 
-					sequence_number[31:24] <= udp_rx_data;  //save MSB of sequence number
+					sequence_number[31:24] <= packet_byte;  //save MSB of sequence number
 					state <= PROCESS;
 				end 
 			
 		PROCESS:
 			begin
 				case (byte_number) 	//save balance of sequence number
-					1: sequence_number[23:16] <= udp_rx_data;
-					2: sequence_number[15:8] <= udp_rx_data;
-					3: sequence_number[7:0] <= udp_rx_data;
+					1: sequence_number[23:16] <= packet_byte;
+					2: sequence_number[15:8] <= packet_byte;
+					3: sequence_number[7:0] <= packet_byte;
 					// 4:	number of ADCs
 					4: begin
 						// Yurij-eu2av - 2026-06-26 (Sol A+B+C): robust sequence-error gating.
@@ -201,32 +211,33 @@ begin
 							if (seq_grace == 3'd1)
 								seq_locked <= 1'b1;
 						end
-						else if (sequence_number != last_sequence_number + 1'b1) begin
+						else if (sequence_number != expected_sequence) begin
 							sequence_errors <= sequence_errors + 1'b1;
 						end
+						expected_sequence <= sequence_number + 32'd1;
 						last_sequence_number <= sequence_number;
 					end
-					5: dither 	<= udp_rx_data;
-					6: random	<= udp_rx_data;
-					7: EnableRx0_7	<= udp_rx_data; 
-					8: EnableRx8_15	<= udp_rx_data; 
+					5: dither 	<= packet_byte;
+					6: random	<= packet_byte;
+					7: EnableRx0_7	<= packet_byte;
+					8: EnableRx8_15	<= packet_byte;
 				 endcase
 						
 					for ( j = 0; j < NR ; j = j + 1)
 					begin 						
 						case (byte_number)
-						 (j*6) + 17 : RxADC[j] <= udp_rx_data; 
-						 (j*6) + 18 : tmpRxSampleRate[j][15:8] <= udp_rx_data;
-						 (j*6) + 19 : tmpRxSampleRate[j][7:0]  <= udp_rx_data;
+						 (j*6) + 17 : RxADC[j] <= packet_byte;
+						 (j*6) + 18 : tmpRxSampleRate[j][15:8] <= packet_byte;
+						 (j*6) + 19 : tmpRxSampleRate[j][7:0]  <= packet_byte;
 						 (j*6) + 20 : if (tmpRxSampleRate[j] != 16'd0) RxSampleRate[j] <= tmpRxSampleRate[j];
-						 j + 1363: SyncRx[j] <= udp_rx_data; 
+						 j + 1363: SyncRx[j] <= packet_byte;
 						endcase
 					end
 
 				case (byte_number)
 					 1441: Rx_data_ready <= 1'b1;
 					 1443: begin 
-								Mux <= udp_rx_data;
+								Mux <= packet_byte;
 								Rx_data_ready <= 1'b0;
 							//	HW_reset <= 1'b0;
 							 end

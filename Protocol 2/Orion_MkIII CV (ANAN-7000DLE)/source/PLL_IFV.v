@@ -6,6 +6,8 @@
 
 `timescale 1 ps / 1 ps
 module PLL_IFV (
+        output wire locked,
+        output wire dac_capture,
 		input  wire  refclk,   //  refclk.clk
 		input  wire  rst,      //   reset.reset
 		output wire  outclk_0, // outclk0.clk
@@ -14,15 +16,29 @@ module PLL_IFV (
 		output wire  outclk_4  // outclk4.clk
 	);
 
-	PLL_IFV_0002 pll_ifv_inst (
+	// The cascaded audio counters use direct mode. A separate, feedback-
+    // compensated clock drives DAC output registers relative to the ADC reference.
+    wire audio_locked, dac_locked;
+    assign locked = audio_locked & dac_locked;
+    altera_pll #(
+        .reference_clock_frequency("122.88 MHz"),
+        .operation_mode("normal"),
+        .number_of_clocks(2),
+        .output_clock_frequency0("122.88 MHz"),
+        .phase_shift0("-2374 ps"),
+        .output_clock_frequency1("122.88 MHz"),
+        .phase_shift1("0 ps"),
+        .pll_type("General")
+    ) dacpll (.refclk(refclk), .rst(rst), .fbclk(1'b0), .outclk({dac_capture,outclk_0}), .locked(dac_locked));
+    PLL_IFV_0002 pll_ifv_inst (
 		.refclk   (refclk),   //  refclk.clk
 		.rst      (rst),      //   reset.reset
-		.outclk_0 (outclk_0), // outclk0.clk
+		.outclk_0 (), // outclk0.clk
 		.outclk_1 (outclk_1), // outclk1.clk
 		.outclk_2 (outclk_2), // outclk2.clk
 		.outclk_4 (outclk_4), // outclk4.clk
 		.outclk_3 (),         // (terminated)
-		.locked   ()          // (terminated)
+		.locked (audio_locked)          // (terminated)
 	);
 
 endmodule

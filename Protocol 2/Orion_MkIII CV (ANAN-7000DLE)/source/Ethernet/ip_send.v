@@ -44,26 +44,23 @@ module ip_send (
 wire [7:0] protocol_code = is_icmp? 8'd1 : 8'd17;
 
 
-//packet = header + payload 
-wire [15:0] ip_packet_length = 16'd20 + length;
-  
-reg  [15:0]     ip_id;   // Have an incrementing id to help track lost packets
-  
-//ip checksum: 16 bit one's complement of the one's complement sum
-wire [19:0] sum = 20'h0C500 + {4'b0, ip_packet_length} + {12'b0, protocol_code} +
-  {4'b0, local_ip[31:16]} + {4'b0, local_ip[15:0]} + {4'b0, ip_id[15:0]} +
-  {4'b0, destination_ip[31:16]} + {4'b0, destination_ip[15:0]};  
-  
-wire [16:0] checksum_and_carry = {1'b0, sum[15:0]} + {13'b0, sum[19:16]};
-wire [15:0] checksum = ~({15'b0, checksum_and_carry[16]} + checksum_and_carry[15:0]);
-
+// The header loaded on the last idle cycle is the packet snapshot.
+reg [15:0] ip_id = 0;
+reg [15:0] total_length;
+reg [16:0] src_sum, dst_sum, fixed_sum;
+reg [17:0] address_sum, header_sum;
+reg [18:0] sum;
+reg [16:0] fold;
+reg [15:0] checksum;
+reg [4:0] first = 0;
 
 //ip header
 localparam HDR_LEN = 5'd22;
 localparam HI_BIT = HDR_LEN * 8 - 1;
-//wire [HI_BIT:0] tx_bits = {16'h0800, 16'h4500, ip_packet_length, 40'h0000_4000_80, protocol_code, checksum, local_ip, destination_ip};
-wire [HI_BIT:0] tx_bits = {16'h0800, 16'h4500, ip_packet_length, ip_id, 24'h0000_0000_80, protocol_code, checksum, local_ip, destination_ip};
-reg [4:0] byte_no;
+// The length and checksum slots are filled while the EtherType is shifting out.
+wire [HI_BIT:0] tx_bits = {16'h0800, 16'h4500, length, ip_id,
+                            24'h000080, protocol_code, 16'b0, local_ip, destination_ip};
+reg [4:0] byte_no = 0;
 
 
 //shift register
@@ -85,7 +82,24 @@ assign active = tx_enable | sending;
 always @(posedge clock)  
   begin
   //tx data
-  if (active) shift_reg <= {shift_reg[HI_BIT-8:0], data_in};
+  // Cycle 1 sees the preloaded header. Reduce pairs, then fold the two carries.
+  first <= {first[3:0], active && !sending};
+  total_length <= shift_reg[143:128] + 16'd20;
+  src_sum <= {1'b0,shift_reg[63:48]} + shift_reg[47:32];
+  dst_sum <= {1'b0,shift_reg[31:16]} + shift_reg[15:0];
+  fixed_sum <= 17'h0c500 + shift_reg[127:112] + shift_reg[87:80];
+  address_sum <= src_sum + dst_sum;
+  header_sum <= fixed_sum + total_length;
+  sum <= address_sum + header_sum;
+  fold <= {1'b0,sum[15:0]} + sum[18:16];
+  checksum <= ~(fold[15:0] + {{15{1'b0}},fold[16]});
+
+  if (active) begin
+    shift_reg <= {shift_reg[HI_BIT-8:0], data_in};
+    // After 2 shifts length occupies [159:144], after 6 checksum is [127:112].
+    if (first[0]) shift_reg[159:144] <= total_length;
+    if (first[4]) shift_reg[127:112] <= checksum;
+  end
   else shift_reg <= tx_bits;
   
   //send while payload is coming

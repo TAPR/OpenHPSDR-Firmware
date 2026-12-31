@@ -1,0 +1,16 @@
+-- Orion P2, engineering model for no additional PCB clock delay.
+-- M10K pad words only. Address and MDIO control are fixed in logic.
+WIDTH=16;
+DEPTH=8;
+ADDRESS_RADIX=HEX;
+DATA_RADIX=HEX;
+CONTENT BEGIN
+  0 : FFFF; -- reserved, never sent
+  1 : 7777; -- KSZ9021 ext 106 TX data
+  2 : 0000; -- KSZ9021 ext 105 RX data
+  3 : F067; -- KSZ9021 ext 104 RXC/RX_CTL/TXC/TX_CTL
+  4 : 01ED; -- KSZ9031 MMD2 reg 8 TXC/RXC
+  5 : 7777; -- KSZ9031 MMD2 reg 6 TX data
+  6 : 5555; -- KSZ9031 MMD2 reg 5 RX data
+  7 : 0057; -- KSZ9031 MMD2 reg 4 RX_CTL/TX_CTL
+END;

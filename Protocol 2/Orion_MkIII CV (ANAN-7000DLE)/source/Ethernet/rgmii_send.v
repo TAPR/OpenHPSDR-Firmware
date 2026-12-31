@@ -28,7 +28,9 @@ module rgmii_send (
   input        clock    ,
   //hardware pins
   output [3:0] PHY_TX   ,
-  output       PHY_TX_EN
+  output       PHY_TX_EN,
+  input        clock_250,
+  output reg   PHY_TX_CLOCK = 0
 );
 
 
@@ -84,11 +86,36 @@ always @(posedge clock)
 //-----------------------------------------------------------------------------
 //                             output
 //-----------------------------------------------------------------------------
-ddio_out ddio_out_inst (
-  .datain_h({sending, shift_reg[HI_BIT-4 -: 4]}),
-  .datain_l({sending, shift_reg[HI_BIT -: 4]}  ),
-  .outclock(clock                              ),
-  .dataout ({PHY_TX_EN, PHY_TX}                )
-);
+// CV: both edges of the forwarded 125 MHz clock and all data use the
+// same 250 MHz PLL counter. The byte tag and data share the same rising
+// 125 -> rising 250 transfer. No assumed power-up phase of a toggle divider.
+reg [7:0] wire_byte;
+reg wire_en = 0, byte_tag = 0;
+always @(posedge clock) begin
+    wire_byte <= shift_reg[HI_BIT -: 8];
+    wire_en <= sending;
+    byte_tag <= !byte_tag;
+end
 
+reg [8:0] capture_word = 0, saved_word = 0;
+reg capture_tag = 0, last_tag = 0, first_half = 0;
+reg [4:0] lane = 0, pad_data = 0;
+reg lane_is_low = 0, falling_low = 0;
+always @(posedge clock_250) begin
+    capture_word <= {wire_en,wire_byte};
+    capture_tag <= byte_tag;
+    saved_word <= capture_word;
+    last_tag <= capture_tag;
+    first_half <= capture_tag ^ last_tag;
+    lane <= {saved_word[8], first_half ? saved_word[3:0] : saved_word[7:4]};
+    lane_is_low <= first_half;
+    pad_data <= lane;
+end
+assign {PHY_TX_EN,PHY_TX} = pad_data;
+// Change edges between adjacent core registers. Leave the full
+// four nanoseconds for routes from the core to all six pad registers.
+always @(negedge clock_250) begin
+    falling_low <= lane_is_low;
+    PHY_TX_CLOCK <= falling_low;
+end
 endmodule

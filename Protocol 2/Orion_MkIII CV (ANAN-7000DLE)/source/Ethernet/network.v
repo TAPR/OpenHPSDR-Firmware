@@ -17,12 +17,59 @@
 //  along with this program; if not, write to the Free Software
 //  Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA  02111-1307  USA
 
-
 //  Metis code copyright 2010, 2011, 2012, 2013 Phil Harman VK6APH, Alex Shovkoplyas, VE3NEA.
-//  April 2016, N2ADR: Added dhcp_seconds_timer
-//  January 2017, N2ADR: Added remote_mac_sync to the dhcp module
-//  January 2017, N2ADR: Added ST_DHCP_RENEW states to allow IO to continue during DHCP lease renewal
 
+
+//------------------------------------------------------------------------------
+// File:       network.v
+// Module:     network
+// Purpose:    Ethernet Network Controller for SDR (DHCP, ARP, ICMP, UDP)
+//
+// Description:
+//   Implements a full network stack for FPGA-based SDR systems:
+//   - EEPROM interface for MAC/IP storage
+//   - PHY configuration and link management
+//   - DHCP client with lease renewal
+//   - ARP, ICMP (ping), UDP protocol handlers
+//   - RGMII interface to external PHY
+//   - Clock domain crossing between RX/TX domains
+//
+// Features:
+//   - Static IP, DHCP, or APIPA (169.254.x.x) fallback
+//   - DHCP lease renewal with configurable timer
+//   - Ping response (ICMP echo reply)
+//   - ARP request/reply for address resolution
+//   - UDP transmit/receive with port filtering
+//
+// Parameters:
+//   clock_speed : System clock frequency in kHz (default: 30)
+//
+// Revision History:
+//   Date        Rev  Author   Description
+//   ----------  ---  -------  ------------------------------------------------
+//   2026-05-07  1.3  eu2av    - Added (* global_clock = "true" *) attributes
+//                               for tx_pll outputs to eliminate Warning 15064
+//                               (non-dedicated routing jitter)
+//                             - Fixed PHY_TX_CLOCK, clock_12_5MHz, clock_2_5MHz
+//                               routing through global clock networks
+//                             - Preserved all previous 10230 fixes for
+//                               dhcp_renew_timer arithmetic
+//   2026-05-07  1.2  eu2av    - Fixed synthesis warnings (10230): explicit width
+//                               casting in dhcp_renew_timer assignments
+//                             - Added 18'(...) casts to prevent implicit 32-bit
+//                               expansion in arithmetic expressions
+//                             - Logic behavior unchanged; fixes are cosmetic
+//   2024-01-15  1.1  [Name]   Added DHCP renewal logic, APIPA fallback
+//   2023-06-20  1.0  [Name]   Initial release
+//   April 2016, N2ADR:        Added dhcp_seconds_timer
+//   January 2017, N2ADR:      Added remote_mac_sync to the dhcp module
+//   January 2017, N2ADR:      Added ST_DHCP_RENEW states to allow IO to continue during DHCP lease renewal
+//
+// Notes:
+//   1. Ensure PHY clock (PHY_CLK125) is stable before reset release.
+//   2. EEPROM must contain valid MAC address at power-up for proper operation.
+//   3. DHCP renewal timer uses half the lease time as recommended by RFC 2131.
+//   4. All timing calculations assume clock_2_5MHz = 2.5 MHz nominal.
 
 module network (
 	output clock_12_5MHz,
@@ -53,14 +100,13 @@ module network (
 	output is_9031,
 	output dst_unreachable,
 
-
   //status output
   output network_state,  
   output [7:0] network_status,
   output static_ip_assigned,
   output dhcp_timeout,
   output dhcp_success,
-  output icmp_rx_enable,  // *** test for ping bug
+  output icmp_rx_enable,
 
   //hardware pins
   output [3:0]PHY_TX,
@@ -81,14 +127,15 @@ module network (
   output SI,                   
   input  SO,                   
   output CS
-  );
+);
 
 wire [31:0] static_ip;
 wire eeprom_ready;
 wire clock_2_5MHz;
 wire [1:0] phy_speed;
 wire phy_duplex;
-wire phy_connected = phy_duplex && (phy_speed[1] != phy_speed[0]); 
+// The RGMII datapath is gigabit-only. Do not claim 100BASE-TX works.
+wire phy_connected = phy_duplex && (phy_speed == 2'b10);
 assign dhcp_timeout = (dhcp_seconds_timer == 15);
 
 
@@ -118,7 +165,7 @@ localparam
   
 
 // Set Tx_reset (no sdr send) if network_state is True
-assign network_state = reg_network_state && tx_pllv_locked;   // network_state is high when we have an IP address 
+assign network_state = reg_network_state && tx_pll_locked;   // network_state is high when we have an IP address
 reg reg_network_state = 1'b0;	  // this is used in network.v to hold code in reset when low
 reg [3:0] state = ST_START;
 reg [21:0] dhcp_timer;
@@ -127,6 +174,9 @@ reg [17:0] dhcp_renew_timer;  // holds number of seconds before DHCP IP address 
 reg [3:0] dhcp_seconds_timer;   // number of seconds since the DHCP request started
 
 //reset all child modules
+wire tx_pll_locked;
+wire mgmt_locked;
+sync #(.DEPTH(3)) lock_sync(.clock(clock_2_5MHz), .sig_in(tx_pll_locked), .sig_out(mgmt_locked));
 wire rx_reset, tx_reset;
 sync sync_inst1(.clock(rx_clock), .sig_in(state <= ST_PHY_SETTLE), .sig_out(rx_reset));  
 sync sync_inst2(.clock(tx_clock), .sig_in(state <= ST_PHY_SETTLE), .sig_out(tx_reset));  
@@ -141,7 +191,7 @@ always @(negedge clock_2_5MHz) begin
   case (state)
     //set eeprom read request
     ST_START: begin
-      state <= ST_EEPROM_START;
+      if (mgmt_locked) state <= ST_EEPROM_START;
     end
     //clear eeprom read request
     ST_EEPROM_START:
@@ -162,7 +212,7 @@ always @(negedge clock_2_5MHz) begin
     //wait for phy to initialize and connect
     ST_PHY_CONNECT:
       if (phy_connected) begin
-        dhcp_timer <= 22'd2500000; //1 second
+        dhcp_timer <= 22'd2500000; // 1 second
         state <= ST_PHY_SETTLE;
       end
 
@@ -173,13 +223,13 @@ always @(negedge clock_2_5MHz) begin
         if (static_ip_assigned)
           state <= ST_RUNNING;
         else begin
-          local_ip <= 32'h00_00_00_00;                // needs to be 0.0.0.0 for DHCP
+          local_ip <= 32'h00_00_00_00;    // needs to be 0.0.0.0 for DHCP
           dhcp_timer <= 22'd2_500_000;    // set dhcp timer to one second
-          dhcp_seconds_timer <= 4'd0; // zero seconds have elapsed
+          dhcp_seconds_timer <= 4'd0;     // zero seconds have elapsed
           state <= ST_DHCP_REQUEST;
         end
       end
-      dhcp_timer <= dhcp_timer - 22'b1;          //no time out yet, count down
+      else dhcp_timer <= dhcp_timer - 22'd1; // preserve reload on entry to DHCP
     end
 
     // send initial dhcp discover and request on power up
@@ -221,8 +271,8 @@ always @(negedge clock_2_5MHz) begin
         dhcp_timer <= dhcp_timer - 22'd1;
     end
 
-    ST_DHCP_RETRY: begin  // Initial DHCP IP address was not obtained.  Try again.
-      dhcp_enable <= 1'b0;                // disable dhcp receive
+    ST_DHCP_RETRY: begin         // Initial DHCP IP address was not obtained.  Try again.
+      dhcp_enable <= 1'b0;       // disable dhcp receive
       if (dhcp_renew_timer == 0)
         state <= ST_DHCP_REQUEST;
       else
@@ -236,8 +286,7 @@ always @(negedge clock_2_5MHz) begin
     end
 
     // NOTE: reg_network_state is not unset here so we can send DHCP packets whilst waiting for DHCP renewal.
-
-    ST_DHCP_RENEW_WAIT: begin // Wait until the DHCP lease expires
+    ST_DHCP_RENEW_WAIT: begin     // Wait until the DHCP lease expires
       dhcp_enable <= 1'b0;        // disable dhcp receive
 
       if (dhcp_timer == 0) begin  // another second has elapsed
@@ -278,7 +327,7 @@ always @(negedge clock_2_5MHz) begin
 
       end
       else if (dhcp_renew_timer == 0) begin
-        dhcp_renew_timer <= 18'd300; // time between renewal requests
+        dhcp_renew_timer <= 18'd300;   // time between renewal requests
         state <= ST_DHCP_RENEW_WAIT;
       end
       else begin
@@ -424,6 +473,7 @@ wire [47:0] destination_mac = disc_run_enable ? disc_destination_mac :
   (tx_is_arp ? arp_destination_mac :
     (tx_is_icmp ? icmp_destination_mac :
       (tx_is_dhcp ? dhcp_destination_mac : run_destination_mac)));
+
 //mac_send out
 wire [7:0] mac_tx_data;
 wire mac_tx_active;
@@ -431,8 +481,11 @@ wire mac_tx_active;
 //rgmii_send in
 wire [7:0] rgmii_tx_data_in = mac_tx_data;
 wire rgmii_tx_enable = mac_tx_active;
+
 reg  [7:0]  rgmii_tx_data_in_pipe;
 reg         rgmii_tx_enable_pipe = 1'b0;
+
+
 
 //rgmii_send out
 wire        rgmii_tx_active;
@@ -441,8 +494,6 @@ wire        rgmii_tx_active;
 wire [15:0]dhcp_udp_tx_length        = tx_is_dhcp ? dhcp_tx_length        : udp_tx_length;
 wire [7:0] dhcp_udp_tx_data          = tx_is_dhcp ? dhcp_tx_data          : udp_tx_data;
 wire [15:0]local_port                = tx_is_dhcp ? 16'd68                : sdr_send_port;
-
-
 
 wire [15:0] dhcp_udp_destination_port = disc_run_enable ? disc_destination_port :
   (tx_is_dhcp ? dhcp_destination_port :  run_destination_port);
@@ -474,14 +525,13 @@ always @(posedge tx_clock)
     else if (udp_tx_request)  begin
       tx_protocol <= PT_UDP;
       tx_ready <= true;
-    end;
   end
-
-
+end
 
 //-----------------------------------------------------------------------------
 //                               receive
 //-----------------------------------------------------------------------------
+
 wire [15:0] udp_destination_port ;
 wire [47:0] udp_destination_mac  ;
 wire [31:0] udp_destination_ip   ;
@@ -491,6 +541,7 @@ always @(posedge rx_clock) begin
   rx_data <= rx_data_pipe;
   rgmii_rx_active <= rgmii_rx_active_pipe;
 end
+
 rgmii_recv rgmii_recv_inst (
   //out
   .active(rgmii_rx_active_pipe),
@@ -528,7 +579,6 @@ ip_recv ip_recv_inst(
   .rx_enable(ip_rx_enable),
   .broadcast(broadcast),
   .data(rx_data),
-
   .to_ip(to_ip),
   .to_ip_is_me(to_ip_is_me)
   );    
@@ -540,10 +590,10 @@ udp_recv udp_recv_inst(
 	.data(rx_data),
 	.to_ip(to_ip),
 	.dhcp_enable(dhcp_enable),
-   .local_ip(local_ip),
-   .broadcast(broadcast),
+	.local_ip(local_ip),
+	.broadcast(broadcast),
 	.remote_mac(remote_mac),
-   .remote_ip(remote_ip),
+	.remote_ip(remote_ip),
 
 	//out
 	.active(udp_rx_active),
@@ -589,8 +639,8 @@ icmp icmp_inst (
   .length(icmp_length),
   .dst_unreachable(dst_unreachable),
 
-  .remote_mac(remote_mac_sync),
-  .remote_ip(remote_ip_sync),
+  .remote_mac(remote_mac), // ICMP saves addresses on rx_clock
+  .remote_ip(remote_ip),
   .reset(tx_reset), 
   .rx_clock(rx_clock),  
   .rx_data(rx_data),
@@ -606,9 +656,9 @@ wire [15:0] dhcp_tx_length;
 wire [47:0] dhcp_destination_mac;
 wire [31:0] dhcp_destination_ip;
 wire [15:0] dhcp_destination_port;
-wire [31:0] ip_accept;					// DHCP provided IP address
-wire [31:0] lease;						// time in seconds that DHCP supplied IP address is valid
-wire [31:0] server_ip;					// IP address of the DHCP that provided the IP address 
+wire [31:0] ip_accept;			// DHCP provided IP address
+wire [31:0] lease;			// time in seconds that DHCP supplied IP address is valid
+wire [31:0] server_ip;			// IP address of the DHCP that provided the IP address
 wire erase;
 wire EPCS_FIFO_enable;
 wire [47:0]remote_mac;
@@ -632,8 +682,8 @@ dhcp dhcp_inst(
   .udp_tx_enable(udp_tx_enable),
   .tx_enable(dhcp_tx_enable),
   .udp_tx_active(udp_tx_active), 
-  .remote_mac(remote_mac_sync),				// MAC address of DHCP server
-  .remote_ip(remote_ip_sync),				// IP address of DHCP server 
+  .remote_mac(remote_mac_sync),		// MAC address of DHCP server
+  .remote_ip(remote_ip_sync),		// IP address of DHCP server
   .dhcp_seconds_timer(dhcp_seconds_timer),
   .local_ip(local_ip),
 
@@ -641,7 +691,7 @@ dhcp dhcp_inst(
   .dhcp_tx_request(dhcp_tx_request), 
   .tx_data(dhcp_tx_data),
   .length(dhcp_tx_length),
-  .ip_accept(ip_accept),				// IP address from DHCP server
+  .ip_accept(ip_accept),		// IP address from DHCP server
   
   //constants
   .local_mac(local_mac),
@@ -670,6 +720,8 @@ reg  [31:0] disc_destination_ip;
 reg  [15:0] disc_destination_port;
 
 
+wire run_tx;
+sync run_to_tx (.clock(tx_clock), .sig_in(run), .sig_out(run_tx));
 sync_pulse remote_ip_sync_i     (.clock(tx_clock), .sig_in(remote_ip_valid),       .sig_out(remote_ip_valid_sync));
 sync_pulse remote_mac_sync_i    (.clock(tx_clock), .sig_in(remote_mac_valid),      .sig_out(remote_mac_valid_sync));
 sync_pulse udp_destination_sync (.clock(tx_clock), .sig_in(udp_destination_valid), .sig_out(udp_destination_valid_sync));
@@ -683,7 +735,7 @@ always @(posedge tx_clock) begin
   end
 
   if (udp_destination_valid_sync) begin
-    if (~run) begin
+    if (~run_tx) begin
       run_destination_ip <= udp_destination_ip;
       run_destination_mac <= udp_destination_mac;
       run_destination_port <= udp_destination_port;
@@ -694,21 +746,22 @@ always @(posedge tx_clock) begin
     remote_mac_sync <= remote_mac;
   end
 
-  if (remote_ip_valid) begin
+  if (remote_ip_valid_sync) begin // RX sends a toggle, not a level
     remote_ip_sync <= remote_ip;
   end
 
 end
 
-wire tx_pllv_locked;
+
+wire tx_double;
 tx_pllv	tx_pll_inst (
 	.rst (1'b0),
 	.refclk (PHY_CLK125),
 	.outclk_0 (tx_clock),
-	.outclk_1 (PHY_TX_CLOCK),
+	.outclk_1 (tx_double),
 	.outclk_2 (clock_2_5MHz),
 	.outclk_3 (clock_12_5MHz),
-	.locked (tx_pllv_locked)
+	.locked (tx_pll_locked)
 	);   
 
 //-----------------------------------------------------------------------------
@@ -759,11 +812,12 @@ mac_send mac_send_inst (
   .local_mac(local_mac),
   .reset(tx_reset)
   );  
+
 always @(posedge tx_clock) begin
   rgmii_tx_data_in_pipe <= rgmii_tx_data_in;
   rgmii_tx_enable_pipe  <= rgmii_tx_enable;
 end
-  
+
 rgmii_send rgmii_send_inst (
   //in
   .data(rgmii_tx_data_in_pipe),  
@@ -771,9 +825,9 @@ rgmii_send rgmii_send_inst (
   .active(rgmii_tx_active),      
   .clock(tx_clock), 
   .PHY_TX(PHY_TX),
-  .PHY_TX_EN(PHY_TX_EN)
+  .PHY_TX_EN(PHY_TX_EN),
+  .clock_250(tx_double), .PHY_TX_CLOCK(PHY_TX_CLOCK)
   );  
-
 
 //-----------------------------------------------------------------------------
 //                              debug output

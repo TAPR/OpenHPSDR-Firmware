@@ -80,42 +80,31 @@ reg [23:0] tmp_data_in_I;
 reg [23:0] tmp_data_in_Q;
 reg [23:0] tmp_data_in_IDAC;
 reg [23:0] tmp_data_in_QDAC;
-reg data_avail1, data_avail2, data_avail3;
+reg sample_ps;
+wire partner_ready = ps ? spd_rdy3 : spd_rdy2;
 
 always @ (posedge clock)
 begin 
 
 if (reset) begin
+    prevSync <= 1'b0;
+    sample_ps <= 1'b0;
 	fifo_clear <= 1'b1;
 	wrenable <= 1'b0;
 	state <= 0;
 end
 
 else begin 
-	if(spd_rdy && !data_avail1) begin
-		tmp_Sync_data_in_I <= Sync_data_in_I;
-		tmp_Sync_data_in_Q <= Sync_data_in_Q;
-		data_avail1 <= 1'b1;
-	end
-
-	if(spd_rdy2 && !data_avail2) begin
-		tmp_data_in_I <= data_in_I;
-		tmp_data_in_Q <= data_in_Q;
-		data_avail2 <= 1'b1;
-	end
-
-	if(spd_rdy3 && !data_avail3) begin 													
-		tmp_data_in_IDAC <= data_in_IDAC;
-		tmp_data_in_QDAC <= data_in_QDAC;
-		data_avail3 <= 1'b1;
-	end
-
 	case(state)
 	
 	0:	begin
 			fifo_clear <= 1'b0;
-			state <= 1;
-		end 
+            state <= 21;
+        end
+
+    // DCFIFO synchronizes write-side clear. Leave one additional idle
+    // clock before accepting a full I/Q word so its marker is not lost.
+    21: state <= 1;
 	
 	1:	begin
 			if (prevSync != Sync) begin
@@ -124,7 +113,16 @@ else begin
 				wrenable <= 1'b0;
 				state <= 0;
 			end
-			else if(spd_rdy) begin 													
+			// A paired record must come from one sample instant. A delayed
+			// or unselected partner cannot supply bytes for the next record.
+			else if (spd_rdy && (!Sync || partner_ready)) begin
+				tmp_Sync_data_in_I <= Sync_data_in_I;
+				tmp_Sync_data_in_Q <= Sync_data_in_Q;
+				tmp_data_in_I <= data_in_I;
+				tmp_data_in_Q <= data_in_Q;
+				tmp_data_in_IDAC <= data_in_IDAC;
+				tmp_data_in_QDAC <= data_in_QDAC;
+				sample_ps <= ps;
 				wrenable <= 1'b1;
 				data_out <= {1'b1, Sync_data_in_I[23:16]};
 				state <= 2;
@@ -148,7 +146,6 @@ else begin
 
 	5:	begin
 			data_out <= {1'b0, tmp_Sync_data_in_Q[15:8]};
-			data_avail1 <= 1'b0;
 			state <= 6;
 		end	
 		
@@ -159,11 +156,11 @@ else begin
 
 	// base receiver 	data sent so stop sending to FIFO until we see if sync or mux data required.
 	7:	begin 
-			if (!Sync) begin
+			if (!prevSync) begin
 				wrenable <= 1'b0; 
 				if (!spd_rdy) state <= 1;	// wait for spd_rdy to drop then continue
 			end 
-			else if (ps) begin
+			else if (sample_ps) begin
 				data_out <= {1'b1, tmp_data_in_IDAC[23:16]};
 				state <= 14;
 			end 
@@ -190,7 +187,6 @@ else begin
 
 	11:	begin
 			data_out <= {1'b0, tmp_data_in_Q[15:8]};
-			data_avail2 <= 1'b0;
 			state <= 12;
 		end	
 		
@@ -221,7 +217,6 @@ else begin
 
 	18:	begin
 			data_out <= {1'b0, tmp_data_in_QDAC[15:8]};
-			data_avail3 <= 1'b0;
 			state <= 19;
 		end	
 		

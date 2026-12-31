@@ -47,10 +47,13 @@ ddio_in ddio_in_inst (
 
 
 // Yurij eu2av - 2026-06-27: Removed dead 100Mbit realign logic.
-reg data_coming = 'b0;
+// Inverted DDIO presents both nibbles on the falling edge.
+reg [8:0] rx_pair;
+always @(negedge clock) rx_pair <= {rxdv_wire, data_wire};
+reg data_coming = 1'b0;
 
 always @(posedge clock) begin
-  {data_coming,data} <= {rxdv_wire & ~reset, data_wire};
+  {data_coming,data} <= {rx_pair[8] & ~reset, rx_pair[7:0]};
 end
 
 

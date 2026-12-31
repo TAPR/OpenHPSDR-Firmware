@@ -99,7 +99,7 @@ case (prof_state)
 			timer <= 0;
 			prof_state <= 4;
 		end 
-		else timer = timer + 16'd1;
+		else timer <= timer + 16'd1;
 	end
 	
 4: begin	
