@@ -64,7 +64,11 @@ module ddio_in (
 				.sclr (1'b0),
 				.sset (1'b0));
 	defparam
+`ifdef ORION_MKIII
+		ALTDDIO_IN_component.intended_device_family = "Cyclone IV E",
+`else
 		ALTDDIO_IN_component.intended_device_family = "Cyclone IV GX",
+`endif
 		ALTDDIO_IN_component.invert_input_clocks = "ON",
 		ALTDDIO_IN_component.lpm_hint = "UNUSED",
 		ALTDDIO_IN_component.lpm_type = "altddio_in",

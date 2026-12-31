@@ -75,7 +75,11 @@ module adc_mag_fifo (
 				.wrfull (),
 				.wrusedw ());
 	defparam
+`ifdef ORION_MKIII
+		dcfifo_component.intended_device_family = "Cyclone IV E",
+`else
 		dcfifo_component.intended_device_family = "Cyclone IV GX",
+`endif
 		dcfifo_component.lpm_numwords = 4,
 		dcfifo_component.lpm_showahead = "OFF",
 		dcfifo_component.lpm_type = "dcfifo",

@@ -93,7 +93,11 @@ module firram48 (
 		altsyncram_component.clock_enable_input_a = "BYPASS",
 		altsyncram_component.clock_enable_input_b = "BYPASS",
 		altsyncram_component.clock_enable_output_b = "BYPASS",
+`ifdef ORION_MKIII
+		altsyncram_component.intended_device_family = "Cyclone IV E",
+`else
 		altsyncram_component.intended_device_family = "Cyclone IV GX",
+`endif
 		altsyncram_component.lpm_type = "altsyncram",
 		altsyncram_component.numwords_a = 128,
 		altsyncram_component.numwords_b = 128,

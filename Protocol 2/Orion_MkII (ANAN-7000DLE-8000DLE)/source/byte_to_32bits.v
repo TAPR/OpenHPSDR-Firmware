@@ -54,7 +54,8 @@ module byte_to_32bits
 localparam IDLE = 1'd0, PROCESS = 1'd1;
 			
 reg [31:0] sequence_number = 0;
-reg [31:0] last_sequence_number = 0;
+// Count errors without cascading a 32-bit increment, compare and increment.
+reg [31:0] expected_sequence = 32'd1;
 reg [10:0] byte_number = 0;
 reg [10:0] byte_counter = 0;
 reg main = 0;
@@ -107,9 +108,9 @@ case (main)
 	  6: begin 
 			data_out[7:0] <= udp_rx_data;
 			if(byte_counter == 64) begin	// MUST get 1440 bytes = 360 x 32 bit I&Q samples.  // ** was 360
-				if (sequence_number != last_sequence_number + 1'b1)
+				if (sequence_number != expected_sequence)
 					sequence_errors <= sequence_errors + 1'b1;
-				last_sequence_number <= sequence_number;
+				expected_sequence <= sequence_number + 32'd1;
 				byte_counter <= 0;
 				byte_number <= 0;
 				if (!udp_rx_active)  		// only return to IDLE state when udp_rx_active has dropped

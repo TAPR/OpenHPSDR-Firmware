@@ -84,9 +84,16 @@ always @(posedge clock)
 //-----------------------------------------------------------------------------
 //                             output
 //-----------------------------------------------------------------------------
+// Keep the half-cycle path into DDIO free of preamble and enable logic.
+reg [7:0] wire_byte;
+reg wire_en = 0;
+always @(posedge clock) begin
+    wire_byte <= shift_reg[HI_BIT -: 8];
+    wire_en <= sending;
+end
 ddio_out ddio_out_inst (
-  .datain_h({sending, shift_reg[HI_BIT-4 -: 4]}),
-  .datain_l({sending, shift_reg[HI_BIT -: 4]}  ),
+  .datain_h({wire_en,wire_byte[3:0]}),
+  .datain_l({wire_en,wire_byte[7:4]}  ),
   .outclock(clock                              ),
   .dataout ({PHY_TX_EN, PHY_TX}                )
 );

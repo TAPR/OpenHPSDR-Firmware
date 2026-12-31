@@ -65,7 +65,11 @@ module ddio_out (
 				.sset (1'b0));
 	defparam
 		ALTDDIO_OUT_component.extend_oe_disable = "OFF",
+`ifdef ORION_MKIII
+		ALTDDIO_OUT_component.intended_device_family = "Cyclone IV E",
+`else
 		ALTDDIO_OUT_component.intended_device_family = "Cyclone IV GX",
+`endif
 		ALTDDIO_OUT_component.invert_output = "OFF",
 		ALTDDIO_OUT_component.lpm_hint = "UNUSED",
 		ALTDDIO_OUT_component.lpm_type = "altddio_out",
