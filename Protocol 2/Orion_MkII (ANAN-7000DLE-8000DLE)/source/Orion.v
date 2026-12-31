@@ -2001,9 +2001,9 @@ cpl_cordic # (.IN_WIDTH(17))
 // Keep PureSignal feedback in C122. Cross on the falling edge of the revision-specific DAC clock.
 reg [15:0] dac_bridge;
 `ifdef ORION_MKIII
-(* maxfan = 4 *) reg dac_enable = 1'b0;
+(* maxfan = 1 *) reg dac_enable = 1'b0;
 `else
-reg dac_enable = 1'b0;
+(* maxfan = 4 *) reg dac_enable = 1'b0;
 `endif
 always @(negedge _122_90) begin
     dac_bridge <= temp_DACD;

@@ -56,32 +56,25 @@ reg comb_strobe = 0;
 //------------------------------------------------------------------------------
 reg [$clog2(MAX_DECIMATION)-1:0] sample_no = 0;
 
-generate
-if(MIN_DECIMATION == MAX_DECIMATION)
-	always @(posedge clock)
-		if (in_strobe) 
-			if (sample_no == (MAX_DECIMATION - 1'd1)) begin
-				sample_no <= 0;
-				comb_strobe <= 1;
-			end else begin
-				sample_no <= sample_no + 1'd1;
-				comb_strobe <= 0;
-			end
-		else
-			comb_strobe <= 0;
-else
-	always @(posedge clock)
-		if (in_strobe) 
-			if (sample_no == (decimation - 1'd1)) begin
-				sample_no <= 0;
-				comb_strobe <= 1;
-			end else begin
-				sample_no <= sample_no + 1'd1;
-				comb_strobe <= 0;
-			end
-		else
-			comb_strobe <= 0;
-endgenerate
+// Reset the decimation phase on every clock, including when the previous
+// stage is idle. Leave the wide arithmetic free running. The receiver masks
+// its settling interval while old comb and FIR history is displaced.
+wire [$clog2(MAX_DECIMATION):0] period =
+    (MIN_DECIMATION == MAX_DECIMATION) ? MAX_DECIMATION[$clog2(MAX_DECIMATION):0] : decimation;
+always @(posedge clock) begin
+    if (reset) begin
+        sample_no <= 0;
+        comb_strobe <= 1'b0;
+    end else if (in_strobe) begin
+        if (sample_no == (period - 1'b1)) begin
+            sample_no <= 0;
+            comb_strobe <= 1'b1;
+        end else begin
+            sample_no <= sample_no + 1'b1;
+            comb_strobe <= 1'b0;
+        end
+    end else comb_strobe <= 1'b0;
+end
 
 //------------------------------------------------------------------------------
 //                                stages
@@ -101,7 +94,7 @@ assign comb_data[0] = integrator_data[STAGES];
 // 1536 kHz output this gives 5 * 8 = 40 system clocks between jobs.
 localparam SPLIT_SUM = (STAGES == 11 && ACC_WIDTH == 73 && MIN_DECIMATION == 8);
 reg comb_late = 0;
-always @(posedge clock) comb_late <= comb_strobe;
+always @(posedge clock) comb_late <= !reset && comb_strobe;
 wire comb_enable = SPLIT_SUM ? comb_late : comb_strobe;
 
 
@@ -171,9 +164,9 @@ always @(posedge clock) begin
            + $signed({{OUT_WIDTH{1'b0}},slice[0]});
   result <= (rounded > MAX_OUT) ? MAX_OUT :
             (rounded < MIN_OUT) ? MIN_OUT : rounded[OUT_WIDTH-1:0];
-  valid1 <= comb_strobe;
-  valid2 <= valid1;
-  out_strobe <= valid2;
+  valid1 <= !reset && comb_strobe;
+  valid2 <= !reset && valid1;
+  out_strobe <= !reset && valid2;
 end
 assign out_data = result;
 endmodule

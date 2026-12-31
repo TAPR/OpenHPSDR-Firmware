@@ -105,11 +105,11 @@ derive_clock_uncertainty
 if {[info exists ::quartus(nameofexecutable)] && $::quartus(nameofexecutable) eq "quartus_fit"} {
     set dac_pll {PLL_IF_inst|altpll_component|auto_generated|pll1|clk[0]}
     foreach {src_clk dst_clk reserve} [list \
-            LTC2208_122MHz LTC2208_122MHz 0.550 \
-            PHY_RX_CLOCK PHY_RX_CLOCK 0.550 \
-            $tx_clock $tx_clock 0.600 \
-            LTC2208_122MHz $dac_pll 0.800 \
-            $dac_pll $dac_pll 0.400] {
+            LTC2208_122MHz LTC2208_122MHz 0.650 \
+            PHY_RX_CLOCK PHY_RX_CLOCK 0.950 \
+            $tx_clock $tx_clock 1.000 \
+            LTC2208_122MHz $dac_pll 1.100 \
+            $dac_pll $dac_pll 0.950] {
         set_clock_uncertainty -add -setup -from [get_clocks [list $src_clk]] -to [get_clocks [list $dst_clk]] $reserve
         set_clock_uncertainty -add -hold -enable_same_physical_edge -from [get_clocks [list $src_clk]] -to [get_clocks [list $dst_clk]] 0.030
     }

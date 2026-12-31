@@ -91,6 +91,20 @@ set_clock_groups -asynchronous  -group { \
 				-group {PHY_RX_CLOCK virt_PHY_RX_CLOCK} \
                 -group {CLOCK_25MHZ}
 derive_clock_uncertainty
+
+# Seek extra margin on internal Ethernet paths and both DAC stages.
+# Keep the original clocks, derived uncertainty and I/O delays for sign-off.
+if {[info exists ::quartus(nameofexecutable)] && $::quartus(nameofexecutable) eq "quartus_fit"} {
+    foreach {src_clk dst_clk reserve} [list \
+            PHY_RX_CLOCK PHY_RX_CLOCK 0.550 \
+            $tx_clock $tx_clock 0.450 \
+            LTC2208_122MHz $_122_90 0.600 \
+            $_122_90 $_122_90 0.650] {
+        set_clock_uncertainty -add -setup -from [get_clocks [list $src_clk]] -to [get_clocks [list $dst_clk]] $reserve
+        set_clock_uncertainty -add -hold -enable_same_physical_edge -from [get_clocks [list $src_clk]] -to [get_clocks [list $dst_clk]] 0.030
+    }
+    post_message -type info "GX added internal fitter setup margins"
+}
 # KSZ9031RNX model (DS00002117J, pp. 22, 58). Require 1 ns TX
 # setup and hold. RX 1.2 ns less 180 ps nominal configured clock
 # advance gives 1.02 ns before capture. Keep 1.2 ns after capture.
