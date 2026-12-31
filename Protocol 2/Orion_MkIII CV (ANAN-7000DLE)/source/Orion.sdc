@@ -119,7 +119,7 @@ if {[info exists ::quartus(nameofexecutable)] && $::quartus(nameofexecutable) eq
             $tx_clock $tx_forward 0.350 \
             $tx_forward $tx_forward 0.450 \
             LTC2208_122MHz $dac_capture 0.650 \
-            $dac_capture $dac_pll 0.350] {
+            $dac_capture $dac_pll 1.650] {
         set_clock_uncertainty -add -setup -from [get_clocks [list $src_clk]] -to [get_clocks [list $dst_clk]] $reserve
         set_clock_uncertainty -add -hold -enable_same_physical_edge -from [get_clocks [list $src_clk]] -to [get_clocks [list $dst_clk]] 0.030
     }

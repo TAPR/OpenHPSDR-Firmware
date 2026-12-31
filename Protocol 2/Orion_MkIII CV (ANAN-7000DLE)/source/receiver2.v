@@ -155,6 +155,29 @@ always @(posedge clock) begin
     rate0_q <= rate0;
     rate1_q <= rate_d3;
 end
+
+// All DDCs and the DAC reference share clock and reset. Every supported
+// output period (80, 160, 320, 640, 1280, 2560 clocks) divides 2560.
+// A DDC changing rate can rejoin an unchanged channel on this grid.
+// Do not restart the tuning oscillator or disturb other DDCs on a rate edit.
+localparam [11:0] LAST_TICK = 12'd2559;
+reg [11:0] grid_count = 0;
+reg [4:0] previous_rate = 0;
+(* dont_merge, maxfan = 64 *) reg filter_reset = 1'b1;
+always @(posedge clock) begin
+    if (local_reset || grid_count == LAST_TICK)
+        grid_count <= 0;
+    else
+        grid_count <= grid_count + 1'b1;
+    previous_rate <= rate_hit;
+    // Allow the pipelined rate decoder to fill on a common Run restart.
+    // On a live rate change, wait for the next matching tick.
+    if (local_reset || rate_hit != previous_rate)
+        filter_reset <= 1'b1;
+    else if (grid_count == 12'd7)
+        filter_reset <= 1'b0;
+end
+
 wire decimA_avail, decimB_avail;
 wire signed [17:0] decimA_real;
 wire signed [17:0] decimA_imag;
@@ -166,7 +189,7 @@ wire signed [23:0] cic_outdata_Q2;
 
 //I channel - [1.2] Use dithered input instead of direct CORDIC output
 cic #(.STAGES(3), .MIN_DECIMATION(5), .MAX_DECIMATION(40), .IN_WIDTH(22), .OUT_WIDTH(18))
- cic_inst_I2(.reset(local_reset),
+ cic_inst_I2(.reset(filter_reset),
 			 .decimation(rate0_q),
 			 .clock(clock), 
 			 .in_strobe(1'b1),
@@ -177,7 +200,7 @@ cic #(.STAGES(3), .MIN_DECIMATION(5), .MAX_DECIMATION(40), .IN_WIDTH(22), .OUT_W
 			 
 //Q channel - [1.2] Use dithered input
 cic #(.STAGES(3), .MIN_DECIMATION(5), .MAX_DECIMATION(40), .IN_WIDTH(22), .OUT_WIDTH(18)) 
- cic_inst_Q2(.reset(local_reset),
+ cic_inst_Q2(.reset(filter_reset),
 			 .decimation(rate0_q),
 			 .clock(clock), 
 			 .in_strobe(1'b1),
@@ -192,7 +215,7 @@ wire signed [22:0] cic_outdata_I1;
 wire signed [22:0] cic_outdata_Q1;
 
 cic #(.STAGES(11), .MIN_DECIMATION(8), .MAX_DECIMATION(32), .IN_WIDTH(18), .OUT_WIDTH(24)) 
- varcic_inst_I1(.reset(local_reset),
+ varcic_inst_I1(.reset(filter_reset),
 			 .decimation(rate1_q),
 			 .clock(clock), 
 			 .in_strobe(decimA_avail),
@@ -204,7 +227,7 @@ cic #(.STAGES(11), .MIN_DECIMATION(8), .MAX_DECIMATION(32), .IN_WIDTH(18), .OUT_
 
 //Q channel
 cic #(.STAGES(11), .MIN_DECIMATION(8), .MAX_DECIMATION(32), .IN_WIDTH(18), .OUT_WIDTH(24)) 
- varcic_inst_Q1(.reset(local_reset),
+ varcic_inst_Q1(.reset(filter_reset),
 			 .decimation(rate1_q),
 			 .clock(clock), 
 			 .in_strobe(decimA_avail),
@@ -214,11 +237,24 @@ cic #(.STAGES(11), .MIN_DECIMATION(8), .MAX_DECIMATION(32), .IN_WIDTH(18), .OUT_
 			 );
 				 
 
-wire signed [23:0]temp_out_I;
-wire signed [23:0]temp_out_Q;	
+wire signed [23:0] fir_i, fir_q;
+wire fir_valid;
+firX2R2 fir3 (filter_reset, clock, decimB_avail, decimB_real, decimB_imag,
+             fir_valid, fir_i, fir_q);
 
-// Polyphase decimate by 2 FIR Filter
-firX2R2 fir3 (local_reset, clock, decimB_avail, decimB_real, decimB_imag, out_strobe, out_data_I, out_data_Q);
+// A reset rephases sample counters without resetting thousands of data bits.
+// Keep the sample cadence but send zero while both CIC pipelines and the
+// 256-tap FIR refill. 160 pairs cover 128 FIR pairs plus 32 for CIC settling.
+reg [7:0] settling = 8'd160;
+always @(posedge clock) begin
+    if (filter_reset)
+        settling <= 8'd160;
+    else if (fir_valid && settling != 0)
+        settling <= settling - 1'b1;
+end
+assign out_strobe = fir_valid && !filter_reset;
+assign out_data_I = (settling == 0) ? fir_i : 24'sd0;
+assign out_data_Q = (settling == 0) ? fir_q : 24'sd0;
 
 endmodule
 
